@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CM5H-A (5位數多段警報) — 互動模擬器</title>
+<style>
+  :root {
+    --bg-dark: #12151a;
+    --panel-bg: #1e232b;
+    --bezel: #0d0f12;
+    --led-red: #ff2a2a;
+    --led-green: #22ee5b;
+    --led-amber: #ffaa00;
+    --teal-strip: #007a6e;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --accent: #38bdf8;
+    --page-pad: clamp(8px, 2vw, 20px);
+    --grid-gap: clamp(10px, 1.8vw, 18px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
+  html {
+    font-size: clamp(13px, 0.4vw + 12px, 16px);
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
+    overflow-x: hidden;
+  }
+  body {
+    background: var(--bg-dark);
+    color: var(--text-main);
+    width: 100%;
+    max-width: 1680px;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding:
+      max(var(--page-pad), env(safe-area-inset-top))
+      max(var(--page-pad), env(safe-area-inset-right))
+      max(var(--page-pad), env(safe-area-inset-bottom))
+      max(var(--page-pad), env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: var(--grid-gap);
+    overflow-x: hidden;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { font-size: clamp(1rem, 1.4vw + 0.55rem, 1.35rem); color: var(--accent); line-height: 1.3; }
+  .badge-note {
+    font-size: 0.78rem;
+    color: #fde68a;
+    background: #451a03;
+    border: 1px solid #92400e;
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(360px, 520px) minmax(0, 1fr);
+    gap: var(--grid-gap);
+    align-items: start;
+    width: 100%;
+  }
+  @media (min-width: 1400px) {
+    .main-grid { grid-template-columns: minmax(480px, 42%) minmax(0, 1fr); }
+  }
+  @media (max-width: 1024px) {
+    .main-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .card {
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: clamp(10px, 1.6vw, 16px);
+    min-width: 0;
+    width: 100%;
+  }
+  .card-title {
+    font-size: clamp(0.88rem, 0.6vw + 0.7rem, 1rem);
+    font-weight: bold;
+    color: #f8fafc;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .meter-bezel {
+    container-type: inline-size;
+    background: var(--bezel);
+    border: clamp(2px, 0.5vw, 4px) solid #2c333f;
+    border-radius: 6px;
+    padding: clamp(10px, 3cqi, 16px) clamp(10px, 3.5cqi, 18px) clamp(8px, 2cqi, 12px);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.6), inset 0 0 12px rgba(0,0,0,0.9);
+    user-select: none;
+    width: 100%;
+  }
+  .meter-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+  .brand-logo { font-weight: 900; font-style: italic; font-size: clamp(1rem, 4.2cqi, 1.35rem); color: #e2e8f0; letter-spacing: 0.5px; }
+  .status-leds { display: flex; gap: clamp(4px, 1.5cqi, 8px); align-items: center; flex-wrap: wrap; }
+  .led-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .led-label { font-size: clamp(0.55rem, 1.8cqi, 0.66rem); color: #94a3b8; font-weight: bold; }
+  .led-dot { width: clamp(11px, 3cqi, 15px); height: clamp(6px, 1.6cqi, 9px); border-radius: 2px; background: #222; border: 1px solid #444; transition: 0.1s; }
+  .led-dot.red.on { background: var(--led-red); box-shadow: 0 0 8px var(--led-red); }
+  .led-dot.green.on { background: var(--led-green); box-shadow: 0 0 8px var(--led-green); }
+  .led-dot.amber.on { background: var(--led-amber); box-shadow: 0 0 8px var(--led-amber); }
+
+  .display-window {
+    background: #07080a;
+    border: 1px solid #1e242d;
+    border-radius: 4px;
+    padding: clamp(8px, 2.5cqi, 12px) clamp(8px, 3cqi, 14px);
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .row-upper {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: clamp(1.35rem, 7.6cqi, 2.6rem);
+    font-weight: bold;
+    color: var(--led-red);
+    text-shadow: 0 0 12px rgba(255, 42, 42, 0.55);
+    letter-spacing: clamp(1px, 0.6cqi, 3.5px);
+    text-align: right;
+    height: clamp(34px, 10.5cqi, 54px);
+    line-height: clamp(34px, 10.5cqi, 54px);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .row-lower-wrap { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 4px; gap: 8px; }
+  .mode-badge { font-size: clamp(0.62rem, 2.2cqi, 0.78rem); color: #64748b; font-family: monospace; white-space: nowrap; }
+  .row-lower {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: clamp(1.05rem, 5.8cqi, 2.05rem);
+    font-weight: bold;
+    color: var(--led-green);
+    text-shadow: 0 0 10px rgba(34, 238, 91, 0.48);
+    letter-spacing: clamp(0.5px, 0.45cqi, 2.5px);
+    text-align: right;
+    height: clamp(26px, 8cqi, 40px);
+    line-height: clamp(26px, 8cqi, 40px);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .blink-char { animation: blink 0.55s infinite alternate; text-decoration: underline; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.2; } }
+
+  .control-strip {
+    background: var(--teal-strip);
+    border-radius: 4px;
+    padding: clamp(6px, 2cqi, 10px) clamp(8px, 2.5cqi, 12px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .btn-group { display: flex; gap: clamp(5px, 1.8cqi, 10px); flex-wrap: wrap; }
+  .vaw-btn {
+    min-width: clamp(46px, 11.5cqi, 62px);
+    height: clamp(38px, 9cqi, 46px);
+    padding: 0 clamp(5px, 1.5cqi, 8px);
+    background: #1e242b;
+    border: 2px solid #cbd5e1;
+    border-radius: 4px;
+    color: #fff;
+    font-weight: bold;
+    font-size: clamp(0.7rem, 2cqi, 0.82rem);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 0 #0f172a;
+    transition: transform 0.05s, border-color 0.1s;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .vaw-btn:active, .vaw-btn.kbd-pressed {
+    transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; border-color: var(--accent); background: #2d3748;
+  }
+  .vaw-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .vaw-btn .cap { background: #090b0e; width: 65%; max-width: 32px; height: 9px; border-radius: 2px; margin-bottom: 3px; border: 1px solid #475569; }
+  .unit-tag { background: #fff; color: #000; font-weight: 900; padding: 2px 10px; border-radius: 2px; font-size: clamp(0.75rem, 2.2cqi, 0.9rem); }
+
+  .hold-progress {
+    height: 4px;
+    background: #1e293b;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .hold-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.05s linear;
+  }
+
+  .key-hint { font-size: clamp(0.74rem, 0.3vw + 0.68rem, 0.82rem); color: var(--text-muted); margin-top: 8px; line-height: 1.55; }
+  .key-hint code { background: #0f172a; padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+
+  .sim-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .ctrl-item { background: #161a20; padding: 8px 10px; border-radius: 6px; border: 1px solid #28303d; min-width: 0; }
+  .ctrl-item label { display: flex; justify-content: space-between; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; gap: 6px; }
+  .ctrl-item input[type=range], .ctrl-item select { width: 100%; accent-color: var(--accent); }
+  .ctrl-item select { background: #0f172a; border: 1px solid var(--border); color: #fff; padding: 5px; border-radius: 4px; }
+  .eci-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .toggle-btn {
+    flex: 1 1 140px; padding: 8px; border-radius: 5px; border: 1px solid var(--border);
+    background: #161a20; color: #cbd5e1; cursor: pointer; font-size: 0.8rem; font-weight: bold;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .toggle-btn.active { background: #065f46; border-color: #10b981; color: #fff; }
+  .toggle-btn.warn { background: #7c2d12; border-color: #f97316; color: #fff; }
+
+  .ao-monitor {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: #0f172a;
+    border: 1px solid #28303d;
+    border-radius: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.82rem;
+  }
+  .ao-monitor .val { color: #38bdf8; font-family: monospace; font-weight: bold; font-size: 0.95rem; }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .tab-btn {
+    padding: 8px 14px; background: transparent; border: none; color: var(--text-muted);
+    cursor: pointer; font-weight: bold; border-bottom: 2px solid transparent;
+    font-size: 0.86rem; white-space: nowrap; flex-shrink: 0;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .mb-builder {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .mb-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .mb-field label { font-size: 0.75rem; color: var(--text-muted); }
+  .mb-field input, .mb-field select {
+    background: #0f172a; border: 1px solid var(--border); color: #fff;
+    padding: 6px 8px; border-radius: 4px; font-family: monospace; width: 100%; min-width: 0;
+  }
+  .mb-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .preset-btn {
+    background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 5px 9px;
+    border-radius: 4px; font-size: 0.76rem; cursor: pointer;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .send-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .send-bar input {
+    flex: 1 1 200px; min-width: 0; background: #090d16; border: 1px solid var(--accent);
+    color: #38bdf8; padding: 8px; font-family: monospace; border-radius: 4px; font-size: 0.9rem;
+  }
+  .btn-primary {
+    background: #0284c7; border: none; color: #fff; padding: 8px 16px;
+    border-radius: 4px; font-weight: bold; cursor: pointer; white-space: nowrap;
+  }
+  .btn-primary:hover { background: #0369a1; }
+
+  .log-box {
+    background: #090b0e; border: 1px solid #1e293b; border-radius: 4px; padding: 10px;
+    height: clamp(160px, 28vh, 260px); overflow-y: auto; overflow-x: auto;
+    font-family: 'Consolas', monospace; font-size: clamp(0.74rem, 0.3vw + 0.68rem, 0.84rem); line-height: 1.5;
+    word-break: break-all;
+  }
+  .log-tx { color: #38bdf8; }
+  .log-rx { color: #4ade80; }
+  .log-err { color: #f87171; }
+  .log-info { color: #94a3b8; }
+
+  .reg-table-wrap {
+    max-height: clamp(280px, 52vh, 520px);
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    width: 100%;
+  }
+  table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: clamp(0.75rem, 0.25vw + 0.7rem, 0.84rem); }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { background: #0f172a; color: var(--accent); position: sticky; top: 0; z-index: 1; }
+  tr:hover { background: #1e293b; }
+  .hex { font-family: monospace; color: #fbbf24; white-space: nowrap; }
+  .val-cell { font-family: monospace; color: #4ade80; font-weight: bold; white-space: nowrap; }
+
+  .disclaimer-box {
+    background: #1c1917;
+    border: 1px solid #78350f;
+    color: #fde68a;
+    font-size: 0.78rem;
+    padding: 8px 10px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 600px) {
+    .control-strip { justify-content: center; }
+    .btn-group { width: 100%; justify-content: space-between; }
+    .vaw-btn { flex: 1 1 0; min-width: 0; height: 46px; }
+    .unit-tag { width: 100%; text-align: center; padding: 3px 8px; }
+    .send-bar { flex-direction: column; }
+    .send-bar .btn-primary { width: 100%; padding: 10px; }
+    .eci-row { flex-direction: column; }
+    .toggle-btn { flex: 1 1 auto; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CM5H-A (5位數多段警報) — 互動模擬器</h1>
+</header>
+
+<div class="main-grid">
+  <!-- LEFT: PANEL & SIGNAL SIMULATOR -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. CM5H-A 前面板操作模擬 (5位數 LED)</span>
+      <span id="state-indicator" style="font-size:0.78rem; color:#38bdf8;">正常顯示 PV</span>
+    </div>
+
+    <div class="meter-bezel">
+      <div class="meter-top-row">
+        <div class="brand-logo">CM5H-A</div>
+        <div class="status-leds">
+          <div class="led-box"><span class="led-label">AL1</span><div class="led-dot red" id="led-al1"></div></div>
+          <div class="led-box"><span class="led-label">AL2</span><div class="led-dot red" id="led-al2"></div></div>
+          <div class="led-box"><span class="led-label">AL3</span><div class="led-dot red" id="led-al3"></div></div>
+          <div class="led-box"><span class="led-label">AL4</span><div class="led-dot red" id="led-al4"></div></div>
+          <div class="led-box"><span class="led-label">Z</span><div class="led-dot green" id="led-z"></div></div>
+          <div class="led-box"><span class="led-label">MAX</span><div class="led-dot amber" id="led-max"></div></div>
+          <div class="led-box"><span class="led-label">HD</span><div class="led-dot green" id="led-hd"></div></div>
+          <div class="led-box"><span class="led-label">DIO</span><div class="led-dot amber" id="led-com"></div></div>
+        </div>
+      </div>
+
+      <div class="display-window">
+        <div class="row-upper" id="disp-upper">1000.0</div>
+        <div class="row-lower-wrap">
+          <div class="mode-badge" id="disp-subinfo">正常顯示值 PV</div>
+          <div class="row-lower" id="disp-lower">PV</div>
+        </div>
+      </div>
+
+      <div class="control-strip">
+        <div class="btn-group">
+          <button class="vaw-btn" id="btn-z" onclick="handlePanelZ()"><div class="cap"></div>Z</button>
+          <button class="vaw-btn" id="btn-ent" onclick="handleEntPress()"><div class="cap"></div>ENT</button>
+          <button class="vaw-btn" id="btn-left"><div class="cap"></div>◄</button>
+          <button class="vaw-btn" id="btn-up"><div class="cap"></div>▲</button>
+          <button class="vaw-btn" id="btn-down"><div class="cap"></div>▼</button>
+        </div>
+        <div class="unit-tag" id="unit-badge">W/m²</div>
+      </div>
+      <div class="hold-progress" title="長按 3 秒進度條">
+        <div class="hold-progress-bar" id="hold-bar"></div>
+      </div>
+    </div>
+
+    <div class="key-hint">
+      <strong>CM5H-A 面板按鍵與說明書時序：</strong><br>
+      • <code>Z</code>：自動歸零切換 | <code>ENT</code>：進入參數群組 (預設密碼 <code>00000</code>)。<br>
+      • 正常畫面<strong>長按 3 秒</strong>：<code>◄</code> 進 <b>AL1~AL4</b>；<code>▲</code> 進 <b>dZERO/dSPAN</b>；<code>▼</code> 進 <b>AZERO/ASPAN</b>。<br>
+      • 任何畫面同時按 <code>▲</code> + <code>▼</code> (鍵盤 <code>↑</code>+<code>↓</code>) 或閒置 <b>2 分鐘</b>：返回正常顯示畫面。<br>
+      • 閒置自動返回倒數：<code id="idle-timer-txt">--</code>
+    </div>
+
+    <div class="card-title" style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px;">
+      <span>2. 虛擬輸入訊號、控制端子與異常測試</span>
+      <button class="preset-btn" onclick="handleResetButton()">Max/Min 歸零</button>
+    </div>
+
+    <div class="sim-controls">
+      <div class="ctrl-item">
+        <label><span>量測類型與單位</span></label>
+        <select id="sim-sensor" onchange="changeSensorMode()">
+          <option value="irr">日照度 (W/m², 0~1500.0)</option>
+          <option value="temp">模組溫度 (°C, -20.0~120.0)</option>
+          <option value="ma">類比訊號 (4~20mA 對應顯示)</option>
+        </select>
+      </div>
+      <div class="ctrl-item">
+        <label><span id="lbl-sig-name">日照度輸入</span><span id="lbl-sig-val">1000.0 W/m²</span></label>
+        <input type="range" id="sim-sig" min="0" max="1500" step="0.5" value="1000">
+      </div>
+      <div class="ctrl-item">
+        <label><span>異常畫面模擬 (P4)</span></label>
+        <select id="sim-fault" onchange="updatePhysics()">
+          <option value="AUTO">自動依輸入判定 (正常/OFL/doFL)</option>
+          <option value="OFL">強制：OFL (超出額定 ±120%)</option>
+          <option value="AdEr">強制：AdEr (超過 180% / 線路損壞)</option>
+          <option value="doFL">強制：doFL (顯示 &gt; 99999)</option>
+          <option value="-doFL">強制：-doFL (顯示 &lt; -19999)</option>
+          <option value="E-00">強制：E-00 (EEPROM 錯誤)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="eci-row">
+      <button class="toggle-btn" id="btn-ext-z" onclick="toggleExternal('Z')">端子 Z / 自動歸零：OFF</button>
+      <button class="toggle-btn" id="btn-ext-hd" onclick="toggleExternal('HD')">端子 HD / 顯示保持：OFF</button>
+      <button class="toggle-btn" id="btn-ext-max" onclick="toggleExternal('MAX')">端子 MAX / 最大保持：OFF</button>
+    </div>
+
+    <div class="ao-monitor">
+      <span>類比輸出 AoP (<span id="ao-mode-lbl">正極性 0~+10V</span>)</span>
+      <span class="val" id="ao-out-val">6.67 V</span>
+      <span style="color:var(--text-muted); font-size:0.75rem;" id="al-delay-status">Sb/Sdt: 就緒</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: MODBUS RTU SIMULATOR & REGISTER TABLE -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab-mb', this)">3. RS485 Modbus RTU 封包測試器</button>
+      <button class="tab-btn" onclick="switchTab('tab-reg', this)">4. 即時暫存器映射表</button>
+    </div>
+
+    <div id="tab-mb" class="tab-pane active">
+      <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
+        目前通訊參數：站號 <code>Addr = <span id="mb-stat-id">0</span></code> | 鮑率 <code><span id="mb-stat-baud">19200</span> bps</code> | 格式 <code><span id="mb-stat-parity">n.8.2</span></code> | Word 序 <code><span id="mb-stat-frame">no (HiLo)</span></code>
+      </div>
+
+      <div class="mb-builder">
+        <div class="mb-field">
+          <label>站號 (Slave ID)</label>
+          <input type="number" id="mb-slave" value="0" min="0" max="255">
+        </div>
+        <div class="mb-field">
+          <label>功能碼 (Func)</label>
+          <select id="mb-func" onchange="buildFrameFromUI()">
+            <option value="03">03H 讀取暫存器</option>
+            <option value="06">06H 寫入單暫存器</option>
+          </select>
+        </div>
+        <div class="mb-field">
+          <label>起始位址 (Hex)</label>
+          <input type="text" id="mb-addr" value="0000" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label id="lbl-val-cnt">讀取數量 (Words)</label>
+          <input type="text" id="mb-val" value="0002" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label>操作</label>
+          <button class="btn-primary" onclick="sendModbusFrame()">發送指令</button>
+        </div>
+      </div>
+
+      <div class="mb-presets">
+        <span style="font-size:0.75rem; color:var(--text-muted); align-self:center;">常用範本：</span>
+        <button class="preset-btn" onclick="applyPreset('03','0000','0001')">讀 ID (0000h)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0001','0001')">讀 STATUS (0001h)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0026','0002')">讀 DISPLAY 32-bit (0026h, 2W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','002C','0002')">讀 MAX 32-bit (002Ch, 2W)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0008','0001')">寫 ADDR=1 (0008h=0001h)</button>
+      </div>
+
+      <div class="send-bar">
+        <input type="text" id="mb-raw-hex" value="00 03 00 26 00 02 25 C5" placeholder="輸入完整 Hex 封包">
+        <button class="btn-primary" onclick="sendRawHex()">送出 Raw Hex</button>
+      </div>
+
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>通訊封包監控紀錄 (TX / RX 與解碼)</span>
+        <button class="preset-btn" onclick="document.getElementById('mb-log').innerHTML=''">清除紀錄</button>
+      </div>
+      <div class="log-box" id="mb-log">
+        <div class="log-info">系統就緒。CM5H-A 模擬器（已套用 CM5H-A通訊位址表.pdf 0000h~0031h，支援 32-bit 讀寫與 FrAmE 位元組序切換）。</div>
+      </div>
+    </div>
+
+    <div id="tab-reg" class="tab-pane">
+      <div class="reg-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Modbus / Hex</th>
+              <th>參數符號</th>
+              <th>功能說明</th>
+              <th>存取</th>
+              <th>目前原始值 (Dec / Hex)</th>
+            </tr>
+          </thead>
+          <tbody id="reg-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 1. STATE & PARAMETERS (CM5H-A ONLY) ====================
+const HOLD_MS = 3000;      // 說明書：長按 3 秒
+const IDLE_LIMIT_S = 120;  // 說明書：2 分鐘自動返回正常顯示
+
+const state = {
+  sensorMode: 'irr',
+  rawSig: 1000.0,
+  pv: 1000.0,
+  zeroOffset: 0,
+  pvMin: 1000.0,
+  pvMax: 1000.0,
+  holdVal: null,
+  extZ: false,
+  extHD: false,
+  extMAX: false,
+  alState: [false, false, false, false],
+  alPendingMs: [0, 0, 0, 0],
+  sdtElapsedMs: 0,
+  sdtActive: false,
+  faultOverride: 'AUTO',
+  detectedFault: null,
+  idleSec: 0,
+  lastTick: Date.now(),
+
+  cm5h: {
+    AL1: 800.0, AL2: 1100.0, AL3: 1200.0, AL4: 1300.0,
+    dZERO: 0.0, dSPAN: 0.0, AZERO: 0.0, ASPAN: 0.0,
+    dP: 1, dSPL: 0.0, dSPH: 1500.0, AVG: 5, LCUT: 0.0, CodE: 0, di: 0, LOCK: 0,
+    ACT1: 0, ACT2: 0, ACT3: 0, ACT4: 0,
+    HYS1: 0, HYS2: 0, HYS3: 0, HYS4: 0,
+    DEL1: 0, DEL2: 0, DEL3: 0, DEL4: 0,
+    Sb: 0, Sdt: 0,
+    POLAr: 0, AnLo: 0.0, AnHi: 1500.0,
+    Addr: 0, bAUD: 0, PARI: 0, FrAmE: 0
+  }
+};
+
+const ENUMS = {
+  dp: ['0', '0.0', '0.00', '0.000', '0.0000'],
+  act: ['Hi', 'Lo'],
+  noYes: ['no', 'YES'],
+  baud: ['19200', '9600', '4800', '2400'],
+  pari: ['n.8.2', 'n.8.1', 'EvEn', 'odd'],
+  frame: ['no (HiLo)', 'YES (LoHi)']
+};
+
+const ui = {
+  mode: 'MEASURE', // MEASURE, PASSCODE, GROUP_SELECT, PARAM_LIST, QUICK_MENU
+  groupIdx: 0,
+  paramIdx: 0,
+  quickList: null,
+  quickTitle: '',
+  quickIdx: 0,
+  passEntry: '00000',
+  cursor: 0,
+  editing: false,
+  editVal: 0,
+  editEnum: 0
+};
+
+const GROUPS = [
+  { code: 'SYS', name: '系統參數設定 (sys)' },
+  { code: 'roP', name: '警報輸出設定 (rop)' },
+  { code: 'AoP', name: '類比輸出設定 (aop)' },
+  { code: 'doP', name: '數位通訊設定 (dop)' }
+];
+
+function getGroupParams(gIdx) {
+  if (gIdx === 0) return [
+    { key: 'dP', label: 'dP', type: 'enum', opts: ENUMS.dp },
+    { key: 'dSPL', label: 'dSPL', type: 'num', min: -19999, max: 99999, dec: 1 },
+    { key: 'dSPH', label: 'dSPH', type: 'num', min: -19999, max: 99999, dec: 1 },
+    { key: 'AVG', label: 'AVG', type: 'num', min: 1, max: 99, dec: 0 },
+    { key: 'LCUT', label: 'LCUt', type: 'num', min: 0, max: 99, dec: 0 },
+    { key: 'CodE', label: 'CodE', type: 'num', min: 0, max: 19999, dec: 0 },
+    { key: 'di', label: 'di', type: 'enum', opts: ENUMS.noYes },
+    { key: 'LOCK', label: 'LoCK', type: 'enum', opts: ENUMS.noYes }
+  ];
+  if (gIdx === 1) return [
+    { key: 'ACT1', label: 'ACt1', type: 'enum', opts: ENUMS.act },
+    { key: 'ACT2', label: 'ACt2', type: 'enum', opts: ENUMS.act },
+    { key: 'ACT3', label: 'ACt3', type: 'enum', opts: ENUMS.act },
+    { key: 'ACT4', label: 'ACt4', type: 'enum', opts: ENUMS.act },
+    { key: 'HYS1', label: 'HYS1', type: 'num', min: 0, max: 9999, dec: 0 },
+    { key: 'HYS2', label: 'HYS2', type: 'num', min: 0, max: 9999, dec: 0 },
+    { key: 'HYS3', label: 'HYS3', type: 'num', min: 0, max: 9999, dec: 0 },
+    { key: 'HYS4', label: 'HYS4', type: 'num', min: 0, max: 9999, dec: 0 },
+    { key: 'DEL1', label: 'dEL1', type: 'num', min: 0, max: 99, dec: 0 },
+    { key: 'DEL2', label: 'dEL2', type: 'num', min: 0, max: 99, dec: 0 },
+    { key: 'DEL3', label: 'dEL3', type: 'num', min: 0, max: 99, dec: 0 },
+    { key: 'DEL4', label: 'dEL4', type: 'num', min: 0, max: 99, dec: 0 },
+    { key: 'Sb', label: 'Sb', type: 'num', min: -99, max: 99, dec: 0 },
+    { key: 'Sdt', label: 'Sdt', type: 'num', min: 0, max: 99, dec: 0 }
+  ];
+  if (gIdx === 2) return [
+    { key: 'POLAr', label: 'PoLAr', type: 'enum', opts: ENUMS.noYes },
+    { key: 'AnLo', label: 'AnLo', type: 'num', min: -19999, max: 99999, dec: 1 },
+    { key: 'AnHi', label: 'AnHi', type: 'num', min: -19999, max: 99999, dec: 1 }
+  ];
+  if (gIdx === 3) return [
+    { key: 'Addr', label: 'Addr', type: 'num', min: 0, max: 255, dec: 0 },
+    { key: 'bAUD', label: 'bAUd', type: 'enum', opts: ENUMS.baud },
+    { key: 'PARI', label: 'PAri', type: 'enum', opts: ENUMS.pari },
+    { key: 'FrAmE', label: 'FrAmE', type: 'enum', opts: ENUMS.frame }
+  ];
+  return [];
+}
+
+// ==================== 2. LOCK / IDLE / HOLD HELPERS ====================
+function touchActivity() {
+  state.idleSec = 0;
+}
+
+function isLocked() {
+  return state.cm5h.LOCK === 1;
+}
+
+function openQuickMenu(title, list) {
+  if (isLocked()) return;
+  touchActivity();
+  ui.mode = 'QUICK_MENU';
+  ui.quickTitle = title;
+  ui.quickList = list;
+  ui.quickIdx = 0;
+  ui.editing = false;
+  renderDisplay();
+}
+
+function bindHoldButton(id, shortFn, longFn) {
+  const el = document.getElementById(id);
+  const bar = document.getElementById('hold-bar');
+  if (!el) return;
+  let timer = null, prog = null, startAt = 0, triggered = false, active = false;
+
+  const cancel = () => {
+    active = false;
+    clearTimeout(timer);
+    clearInterval(prog);
+    if (bar) bar.style.width = '0%';
+  };
+
+  const start = () => {
+    if (active) return;
+    active = true;
+    triggered = false;
+    startAt = Date.now();
+    timer = setTimeout(() => {
+      triggered = true;
+      cancel();
+      longFn();
+    }, HOLD_MS);
+    prog = setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - startAt) / HOLD_MS) * 100);
+      if (bar) bar.style.width = `${pct}%`;
+    }, 50);
+  };
+
+  const end = (e) => {
+    if (!active) return;
+    const wasTriggered = triggered;
+    cancel();
+    if (!wasTriggered) shortFn();
+    else if (e && e.cancelable) e.preventDefault();
+  };
+
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); start(); });
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointercancel', cancel);
+}
+
+// ==================== 3. PANEL BUTTON LOGIC ====================
+function handlePanelZ() {
+  touchActivity();
+  if (isLocked() || state.cm5h.di === 1) return;
+  toggleExternal('Z', true);
+}
+
+function handleLeftShort() {
+  touchActivity();
+  if (ui.mode === 'PASSCODE') {
+    ui.cursor = (ui.cursor + 1) % 5;
+  } else if (ui.editing) {
+    ui.cursor = (ui.cursor + 1) % 5;
+  } else if (ui.mode === 'GROUP_SELECT') {
+    ui.groupIdx = (ui.groupIdx + 1) % GROUPS.length;
+  }
+  renderDisplay();
+}
+
+function handleLeftLong() {
+  touchActivity();
+  if (ui.mode === 'MEASURE') {
+    openQuickMenu('警報點設定 (AL1~AL4)', [
+      { key: 'AL1', label: 'AL1', type: 'num', min: -19999, max: 99999, dec: 1 },
+      { key: 'AL2', label: 'AL2', type: 'num', min: -19999, max: 99999, dec: 1 },
+      { key: 'AL3', label: 'AL3', type: 'num', min: -19999, max: 99999, dec: 1 },
+      { key: 'AL4', label: 'AL4', type: 'num', min: -19999, max: 99999, dec: 1 }
+    ]);
+  } else if (ui.editing) {
+    ui.editing = false;
+  } else if (ui.mode === 'PARAM_LIST') {
+    ui.mode = 'GROUP_SELECT';
+  } else {
+    ui.mode = 'MEASURE';
+  }
+  renderDisplay();
+}
+
+function handleEntPress() {
+  touchActivity();
+  const p = state.cm5h;
+  if (ui.mode === 'MEASURE') {
+    ui.mode = 'PASSCODE';
+    ui.passEntry = '00000';
+    ui.cursor = 0;
+  } else if (ui.mode === 'PASSCODE') {
+    if (parseInt(ui.passEntry, 10) === p.CodE) {
+      ui.mode = 'GROUP_SELECT';
+      ui.groupIdx = 0;
+    } else {
+      ui.mode = 'MEASURE';
+    }
+  } else if (ui.mode === 'GROUP_SELECT') {
+    ui.mode = 'PARAM_LIST';
+    ui.paramIdx = 0;
+    ui.editing = false;
+  } else if (ui.mode === 'PARAM_LIST' || ui.mode === 'QUICK_MENU') {
+    const list = ui.mode === 'QUICK_MENU' ? ui.quickList : getGroupParams(ui.groupIdx);
+    const idxKey = ui.mode === 'QUICK_MENU' ? 'quickIdx' : 'paramIdx';
+    const item = list[ui[idxKey]];
+    if (!item) return;
+
+    if (!ui.editing) {
+      ui.editing = true;
+      ui.cursor = 0;
+      if (item.type === 'num') ui.editVal = p[item.key] ?? 0;
+      else ui.editEnum = p[item.key] ?? 0;
+    } else {
+      if (item.type === 'num') {
+        p[item.key] = Math.max(item.min, Math.min(item.max, ui.editVal));
+      } else {
+        p[item.key] = ui.editEnum;
+      }
+      ui.editing = false;
+      syncCommStatus();
+      updatePhysics();
+    }
+  }
+  renderDisplay();
+}
+
+function handleUpDown(dir) {
+  touchActivity();
+  if (ui.mode === 'MEASURE' && isLocked()) return;
+  if (ui.mode === 'PASSCODE') {
+    const arr = ui.passEntry.split('');
+    const pos = arr.length - 1 - ui.cursor;
+    arr[pos] = String((parseInt(arr[pos], 10) + dir + 10) % 10);
+    ui.passEntry = arr.join('');
+  } else if (ui.mode === 'GROUP_SELECT') {
+    ui.groupIdx = (ui.groupIdx + (dir > 0 ? 1 : GROUPS.length - 1)) % GROUPS.length;
+  } else if (ui.mode === 'PARAM_LIST' || ui.mode === 'QUICK_MENU') {
+    const list = ui.mode === 'QUICK_MENU' ? ui.quickList : getGroupParams(ui.groupIdx);
+    const idxKey = ui.mode === 'QUICK_MENU' ? 'quickIdx' : 'paramIdx';
+    const item = list[ui[idxKey]];
+    if (!ui.editing) {
+      ui[idxKey] = (ui[idxKey] + dir + list.length) % list.length;
+    } else if (item.type === 'num') {
+      const step = Math.pow(10, ui.cursor - item.dec);
+      ui.editVal = Number((ui.editVal + dir * step).toFixed(item.dec));
+    } else if (item.type === 'enum') {
+      ui.editEnum = (ui.editEnum + dir + item.opts.length) % item.opts.length;
+    }
+  }
+  renderDisplay();
+}
+
+const heldKeys = new Set();
+window.addEventListener('keydown', (e) => {
+  if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName) && document.activeElement.type !== 'range') return;
+  if (['ArrowUp','ArrowDown','ArrowLeft','Enter'].includes(e.key)) e.preventDefault();
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    heldKeys.add(e.key);
+    if (heldKeys.has('ArrowUp') && heldKeys.has('ArrowDown')) {
+      touchActivity();
+      ui.mode = 'MEASURE';
+      ui.editing = false;
+      renderDisplay();
+      return;
+    }
+    handleUpDown(e.key === 'ArrowUp' ? 1 : -1);
+  } else if (e.key === 'ArrowLeft' && !e.repeat) {
+    handleLeftShort();
+  } else if (e.key === 'Enter' && !e.repeat) {
+    handleEntPress();
+  }
+});
+window.addEventListener('keyup', (e) => heldKeys.delete(e.key));
+
+// ==================== 4. VIRTUAL INPUTS, ALARMS, AO, FAULTS ====================
+function handleResetButton() {
+  state.pvMin = state.pv;
+  state.pvMax = state.pv;
+  updatePhysics();
+}
+
+function changeSensorMode() {
+  state.sensorMode = document.getElementById('sim-sensor').value;
+  const sl = document.getElementById('sim-sig');
+  if (state.sensorMode === 'irr') {
+    sl.min = 0; sl.max = 1500; sl.step = 0.5; sl.value = 1000;
+    document.getElementById('lbl-sig-name').textContent = '日照度輸入';
+    document.getElementById('unit-badge').textContent = 'W/m²';
+  } else if (state.sensorMode === 'temp') {
+    sl.min = -20; sl.max = 120; sl.step = 0.1; sl.value = 35.5;
+    document.getElementById('lbl-sig-name').textContent = '溫度輸入';
+    document.getElementById('unit-badge').textContent = '°C';
+  } else {
+    sl.min = 4; sl.max = 20; sl.step = 0.05; sl.value = 12.0;
+    document.getElementById('lbl-sig-name').textContent = '4~20mA 電流';
+    document.getElementById('unit-badge').textContent = 'EU';
+  }
+  state.rawSig = parseFloat(sl.value);
+  state.pvMin = state.pvMax = calcSensorPV();
+  updatePhysics();
+}
+
+document.getElementById('sim-sig').addEventListener('input', (e) => {
+  state.rawSig = parseFloat(e.target.value);
+  updatePhysics();
+});
+
+function toggleExternal(type, fromPanel = false) {
+  // 說明書：di = YES 時關閉控制端子 (Z, MAX, HD) 功能
+  if (!fromPanel && state.cm5h.di === 1) {
+    appendLog('info', '控制端子已被參數 di=YES 關閉，外部接點動作無效。');
+    return;
+  }
+  if (type === 'Z') {
+    state.extZ = !state.extZ;
+    if (state.extZ) state.zeroOffset = calcSensorPV();
+    else state.zeroOffset = 0;
+  } else if (type === 'HD') {
+    state.extHD = !state.extHD;
+    state.holdVal = state.extHD ? state.pv : null;
+  } else if (type === 'MAX') {
+    state.extMAX = !state.extMAX;
+  }
+  refreshExtButtons();
+  updatePhysics();
+}
+
+function refreshExtButtons() {
+  const disabled = state.cm5h.di === 1;
+  ['z','hd','max'].forEach(k => {
+    const btn = document.getElementById(`btn-ext-${k}`);
+    const on = state[`ext${k.toUpperCase()}`];
+    btn.classList.toggle('active', on);
+    btn.classList.toggle('warn', disabled && !on);
+    const label = k === 'z' ? 'Z / 自動歸零' : k === 'hd' ? 'HD / 顯示保持' : 'MAX / 最大保持';
+    btn.textContent = `端子 ${label}：${on ? 'ON' : 'OFF'}${disabled ? ' (di停用)' : ''}`;
+  });
+}
+
+function calcSensorPV() {
+  const p = state.cm5h;
+  let v = state.rawSig;
+  if (state.sensorMode === 'ma') {
+    v = p.dSPL + ((state.rawSig - 4) / 16) * (p.dSPH - p.dSPL);
+  }
+  v = v + p.dZERO + (p.dSPAN * (v / 1000));
+  if (p.LCUT > 0 && Math.abs(v) < p.LCUT * Math.pow(10, -p.dP)) v = 0;
+  if (state.extZ) v -= state.zeroOffset;
+  return v;
+}
+
+function evaluateFault(pv) {
+  state.faultOverride = document.getElementById('sim-fault').value;
+  if (state.faultOverride !== 'AUTO') return state.faultOverride;
+  if (pv > 99999) return 'doFL';
+  if (pv < -19999) return '-doFL';
+  return null;
+}
+
+function updateAnalogOutput(pv) {
+  const p = state.cm5h;
+  const span = p.AnHi - p.AnLo;
+  let ratio = span === 0 ? 0 : (pv - p.AnLo) / span;
+  ratio = Math.max(0, Math.min(1, ratio));
+  let volt = 0;
+  if (p.POLAr === 0) {
+    // 0 ~ +10V
+    volt = ratio * 10.0;
+    document.getElementById('ao-mode-lbl').textContent = '正極性 0~+10V';
+  } else {
+    // -10 ~ +10V
+    volt = -10.0 + ratio * 20.0;
+    document.getElementById('ao-mode-lbl').textContent = '正負極性 -10~+10V';
+  }
+  volt = volt + (p.AZERO / 100.0) + (p.ASPAN / 1000.0) * Math.abs(volt);
+  document.getElementById('ao-out-val').textContent = `${volt.toFixed(2)} V`;
+}
+
+function updateAlarms(dtMs) {
+  const p = state.cm5h;
+  const sps = [p.AL1, p.AL2, p.AL3, p.AL4];
+  const acts = [p.ACT1, p.ACT2, p.ACT3, p.ACT4];
+  const hys = [p.HYS1, p.HYS2, p.HYS3, p.HYS4];
+  const dels = [p.DEL1, p.DEL2, p.DEL3, p.DEL4];
+
+  // Sb / Sdt 啟動延遲判斷
+  const withinSb = p.Sb !== 0 && (
+    p.Sb > 0 ? Math.abs(state.pv) <= p.Sb : state.pv < p.Sb
+  );
+  if (withinSb) {
+    state.sdtElapsedMs = 0;
+    state.sdtActive = false;
+    state.alState = [false, false, false, false];
+    state.alPendingMs = [0, 0, 0, 0];
+    document.getElementById('al-delay-status').textContent = `Sb 範圍內不比較 (Sb=${p.Sb})`;
+  } else if (p.Sdt > 0 && state.sdtElapsedMs < p.Sdt * 1000) {
+    state.sdtElapsedMs += dtMs;
+    state.sdtActive = true;
+    state.alState = [false, false, false, false];
+    const rem = Math.max(0, (p.Sdt * 1000 - state.sdtElapsedMs) / 1000).toFixed(1);
+    document.getElementById('al-delay-status').textContent = `Sdt 啟動延遲中：${rem}s`;
+  } else {
+    state.sdtActive = false;
+    const activeDels = [];
+    for (let i = 0; i < 4; i++) {
+      // 說明書：Hi 為 >=，Lo 為 <
+      const condOn = acts[i] === 0 ? (state.pv >= sps[i]) : (state.pv < sps[i]);
+      const hysScaled = hys[i] * Math.pow(10, -p.dP);
+      const condOff = acts[i] === 0 ? (state.pv < sps[i] - hysScaled) : (state.pv >= sps[i] + hysScaled);
+
+      if (!state.alState[i]) {
+        if (condOn) {
+          state.alPendingMs[i] += dtMs;
+          if (state.alPendingMs[i] >= dels[i] * 1000) {
+            state.alState[i] = true;
+            state.alPendingMs[i] = 0;
+          } else {
+            activeDels.push(`AL${i+1}:${((dels[i]*1000 - state.alPendingMs[i])/1000).toFixed(1)}s`);
+          }
+        } else {
+          state.alPendingMs[i] = 0;
+        }
+      } else {
+        if (condOff) state.alState[i] = false;
+      }
+    }
+    document.getElementById('al-delay-status').textContent = activeDels.length ? `延遲計時 ${activeDels.join(' ')}` : 'Sb/Sdt: 就緒';
+  }
+
+  for (let i = 0; i < 4; i++) {
+    document.getElementById(`led-al${i+1}`)?.classList.toggle('on', state.alState[i]);
+  }
+}
+
+function updatePhysics(dtMs = 0) {
+  const unit = document.getElementById('unit-badge').textContent;
+  document.getElementById('lbl-sig-val').textContent =
+    state.sensorMode === 'ma' ? `${state.rawSig.toFixed(2)} mA` : `${state.rawSig.toFixed(1)} ${unit}`;
+
+  const live = calcSensorPV();
+  if (live < state.pvMin) state.pvMin = live;
+  if (live > state.pvMax) state.pvMax = live;
+  state.pv = (state.extHD && state.holdVal !== null) ? state.holdVal : state.extMAX ? state.pvMax : live;
+
+  state.detectedFault = evaluateFault(state.pv);
+  updateAlarms(dtMs);
+  updateAnalogOutput(state.pv);
+
+  document.getElementById('led-z')?.classList.toggle('on', state.extZ);
+  document.getElementById('led-max')?.classList.toggle('on', state.extMAX);
+  document.getElementById('led-hd')?.classList.toggle('on', state.extHD);
+  refreshExtButtons();
+  renderDisplay();
+  updateRegisterTable();
+}
+
+function renderDisplay() {
+  const up = document.getElementById('disp-upper');
+  const lo = document.getElementById('disp-lower');
+  const sub = document.getElementById('disp-subinfo');
+  const st = document.getElementById('state-indicator');
+  const p = state.cm5h;
+
+  if (ui.mode === 'MEASURE') {
+    if (state.detectedFault) {
+      up.textContent = state.detectedFault;
+      lo.textContent = 'ERR';
+      sub.textContent = '異常顯示畫面 (請查閱說明書 P4)';
+      st.textContent = `異常: ${state.detectedFault}`;
+    } else {
+      up.textContent = state.pv.toFixed(p.dP);
+      lo.textContent = state.extHD ? 'HOLD' : state.extMAX ? 'MAX' : 'PV';
+      sub.textContent = isLocked() ? 'LOCK=YES (僅 ENT 可用)' : '正常顯示值 (ENT進設定 / 長按◄3秒進AL1~4)';
+      st.textContent = isLocked() ? '已鎖定 (正常顯示)' : '正常顯示 PV';
+    }
+  } else if (ui.mode === 'PASSCODE') {
+    st.textContent = '通關密碼 (預設 00000)';
+    sub.textContent = '◄移位 ▲▼調數 ENT確認';
+    lo.textContent = 'P.Cod';
+    let html = '';
+    for (let i = 0; i < 5; i++) {
+      html += ((4 - i) === ui.cursor) ? `<span class="blink-char">${ui.passEntry[i]}</span>` : ui.passEntry[i];
+    }
+    up.innerHTML = html;
+  } else if (ui.mode === 'GROUP_SELECT') {
+    const g = GROUPS[ui.groupIdx];
+    st.textContent = `群組主頁 (${ui.groupIdx + 1}/${GROUPS.length})`;
+    sub.textContent = g.name;
+    up.textContent = g.code;
+    lo.textContent = 'GroUP';
+  } else {
+    const list = ui.mode === 'QUICK_MENU' ? ui.quickList : getGroupParams(ui.groupIdx);
+    const idx = ui.mode === 'QUICK_MENU' ? ui.quickIdx : ui.paramIdx;
+    const item = list[idx];
+    st.textContent = ui.mode === 'QUICK_MENU' ? ui.quickTitle : `參數設定 (${idx+1}/${list.length})`;
+    sub.textContent = ui.editing ? '編輯中 (ENT儲存 / 長按◄取消)' : '檢視中 (ENT進入編輯)';
+    lo.textContent = item.label;
+    if (item.type === 'enum') {
+      const vIdx = ui.editing ? ui.editEnum : (p[item.key] || 0);
+      up.innerHTML = ui.editing ? `<span class="blink-char">${item.opts[vIdx]}</span>` : item.opts[vIdx];
+    } else {
+      const v = ui.editing ? ui.editVal : (p[item.key] || 0);
+      const s = v.toFixed(item.dec);
+      up.innerHTML = ui.editing ? `<span class="blink-char">${s}</span>` : s;
+    }
+  }
+}
+
+function syncCommStatus() {
+  const p = state.cm5h;
+  document.getElementById('mb-stat-id').textContent = p.Addr;
+  document.getElementById('mb-stat-baud').textContent = ENUMS.baud[p.bAUD];
+  document.getElementById('mb-stat-parity').textContent = ENUMS.pari[p.PARI];
+  document.getElementById('mb-stat-frame').textContent = ENUMS.frame[p.FrAmE];
+}
+
+// ==================== 5. MODBUS RTU ENGINE ====================
+function crc16Modbus(bytes) {
+  let crc = 0xFFFF;
+  for (let b of bytes) {
+    crc ^= b;
+    for (let i = 0; i < 8; i++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
+  }
+  return [crc & 0xFF, (crc >> 8) & 0xFF];
+}
+function toHex(b) { return b.toString(16).toUpperCase().padStart(2, '0'); }
+
+function encodeWord(val) {
+  const u = val & 0xFFFF;
+  const hi = (u >> 8) & 0xFF, lo = u & 0xFF;
+  // 說明書 FrAmE: NO = HiLo, YES = LoHi
+  return state.cm5h.FrAmE === 1 ? [lo, hi] : [hi, lo];
+}
+
+function toSigned32(val) {
+  let v = Math.round(val);
+  if (v > 99999) v = 99999;
+  if (v < -19999) v = -19999;
+  return v | 0;
+}
+
+function split32(val) {
+  const u = (val | 0) >>> 0;
+  return [(u >>> 16) & 0xFFFF, u & 0xFFFF];
+}
+
+function getRegisterMap() {
+  const p = state.cm5h;
+  const mult = Math.pow(10, p.dP);
+  const statusBits =
+    (state.extZ ? 0x02 : 0) |
+    (state.extMAX ? 0x04 : 0) |
+    (state.extHD ? 0x08 : 0) |
+    (state.alState[0] ? 0x10 : 0) |
+    (state.alState[1] ? 0x20 : 0) |
+    (state.alState[2] ? 0x40 : 0) |
+    (state.alState[3] ? 0x80 : 0);
+  const funcBits =
+    ((p.ACT1 & 1) | ((p.ACT2 & 1) << 1) | ((p.ACT3 & 1) << 2) | ((p.ACT4 & 1) << 3)) |
+    ((p.FrAmE & 1) << 4) |
+    ((p.POLAr & 1) << 5);
+  const baudMapToReg = [1, 2, 3, 3]; // 說明書 19200/9600/4800/2400 -> 位址表 1:19200, 2:9600, 3:4800
+  const baudRegToIdx = [0, 0, 1, 2];
+
+  const regs = {};
+  const add16 = (addr, name, desc, rw, getFn, setFn = null) => {
+    regs[addr] = { name, desc, rw, width: 16, get: getFn, set: setFn };
+  };
+  const add32Pair = (addrLo, addrHi, name, desc, rw, getFn, setFn = null) => {
+    regs[addrLo] = { name: `${name}_HI`, desc: `${desc} (High Word)`, rw, width: 32, pairAddr: addrHi, get: () => split32(getFn())[0], set: setFn ? v => setFn(v, true) : null };
+    regs[addrHi] = { name: `${name}_LO`, desc: `${desc} (Low Word)`, rw, width: 32, pairAddr: addrLo, get: () => split32(getFn())[1], set: setFn ? v => setFn(v, false) : null };
+  };
+
+  add16(0x0000, 'ID', '機型代碼 (CM5H-A=00)', 'R', () => 0);
+  add16(0x0001, 'STATUS', '狀態旗標 (AL1~4/HD/MAX/AZ)', 'R', () => statusBits);
+  add16(0x0002, 'FUNC', '功能旗標 (ACT1~4/FRAME/POLAR)', 'R/W', () => funcBits, v => {
+    p.ACT1 = v & 1; p.ACT2 = (v >> 1) & 1; p.ACT3 = (v >> 2) & 1; p.ACT4 = (v >> 3) & 1;
+    p.FrAmE = (v >> 4) & 1; p.POLAr = (v >> 5) & 1; syncCommStatus();
+  });
+  add16(0x0003, 'DP', '小數點位數 (0~4)', 'R/W', () => p.dP, v => { p.dP = Math.max(0, Math.min(4, v)); });
+  add16(0x0004, 'BAUD', '鮑率代碼 (位址表 0:38400..3:4800)', 'R/W', () => baudMapToReg[p.bAUD] ?? 1, v => { p.bAUD = baudRegToIdx[v] ?? 0; syncCommStatus(); });
+  add16(0x0005, 'PARI', '同位檢查 (0:N.8.2..3:ODD)', 'R/W', () => p.PARI, v => { p.PARI = v & 3; syncCommStatus(); });
+  add16(0x0006, 'AVG', '平均次數 (1~99)', 'R/W', () => p.AVG, v => { p.AVG = Math.max(1, Math.min(99, v)); });
+  add16(0x0007, 'LCUT', '低值遮蔽 (0~99)', 'R/W', () => p.LCUT, v => { p.LCUT = Math.max(0, Math.min(99, v)); });
+  add16(0x0008, 'ADDR', '通訊站號 (0~255)', 'R/W', () => p.Addr, v => { p.Addr = v & 0xFF; syncCommStatus(); });
+  add16(0x0009, 'DEL1', '警報1延遲 (0~99)', 'R/W', () => p.DEL1, v => { p.DEL1 = Math.max(0, Math.min(99, v)); });
+  add16(0x000A, 'DEL2', '警報2延遲 (0~99)', 'R/W', () => p.DEL2, v => { p.DEL2 = Math.max(0, Math.min(99, v)); });
+  add16(0x000B, 'DEL3', '警報3延遲 (0~99)', 'R/W', () => p.DEL3, v => { p.DEL3 = Math.max(0, Math.min(99, v)); });
+  add16(0x000C, 'DEL4', '警報4延遲 (0~99)', 'R/W', () => p.DEL4, v => { p.DEL4 = Math.max(0, Math.min(99, v)); });
+  add16(0x000D, 'SB', '啟動延遲範圍 (-99~99)', 'R/W', () => (p.Sb << 16) >> 16 & 0xFFFF, v => { p.Sb = (v << 16) >> 16; });
+  add16(0x000E, 'SDT', '啟動延遲時間 (0~99)', 'R/W', () => p.Sdt, v => { p.Sdt = Math.max(0, Math.min(99, v)); });
+  add16(0x000F, 'HYS1', '磁滯1 (0~9999)', 'R/W', () => p.HYS1, v => { p.HYS1 = Math.max(0, Math.min(9999, v)); });
+  add16(0x0010, 'HYS2', '磁滯2 (0~9999)', 'R/W', () => p.HYS2, v => { p.HYS2 = Math.max(0, Math.min(9999, v)); });
+  add16(0x0011, 'HYS3', '磁滯3 (0~9999)', 'R/W', () => p.HYS3, v => { p.HYS3 = Math.max(0, Math.min(9999, v)); });
+  add16(0x0012, 'HYS4', '磁滯4 (0~9999)', 'R/W', () => p.HYS4, v => { p.HYS4 = Math.max(0, Math.min(9999, v)); });
+  add16(0x0013, 'CODE', '通關密碼 (0~19999)', 'R/W', () => p.CodE, v => { p.CodE = Math.max(0, Math.min(19999, v)); });
+  add16(0x0014, 'AZERO', '類比零點微調 (-9999~9999)', 'R/W', () => p.AZERO & 0xFFFF, v => { p.AZERO = (v << 16) >> 16; });
+  add16(0x0015, 'ASPAN', '類比跨度微調 (-9999~9999)', 'R/W', () => p.ASPAN & 0xFFFF, v => { p.ASPAN = (v << 16) >> 16; });
+
+  const make32Setter = (getter, setter) => (wordVal, isHigh) => {
+    const cur = split32(toSigned32(getter() * mult));
+    const nextU = isHigh ? (((wordVal & 0xFFFF) << 16) | cur[1]) : ((cur[0] << 16) | (wordVal & 0xFFFF));
+    const signed = nextU | 0;
+    setter(signed / mult);
+  };
+
+  add32Pair(0x0016, 0x0017, 'DSPL', '最低顯示值', 'R/W', () => p.dSPL * mult, make32Setter(() => p.dSPL, v => p.dSPL = v));
+  add32Pair(0x0018, 0x0019, 'DSPH', '最高顯示值', 'R/W', () => p.dSPH * mult, make32Setter(() => p.dSPH, v => p.dSPH = v));
+  add32Pair(0x001A, 0x001B, 'AL1', '警報1設定點', 'R/W', () => p.AL1 * mult, make32Setter(() => p.AL1, v => p.AL1 = v));
+  add32Pair(0x001C, 0x001D, 'AL2', '警報2設定點', 'R/W', () => p.AL2 * mult, make32Setter(() => p.AL2, v => p.AL2 = v));
+  add32Pair(0x001E, 0x001F, 'AL3', '警報3設定點', 'R/W', () => p.AL3 * mult, make32Setter(() => p.AL3, v => p.AL3 = v));
+  add32Pair(0x0020, 0x0021, 'AL4', '警報4設定點', 'R/W', () => p.AL4 * mult, make32Setter(() => p.AL4, v => p.AL4 = v));
+  add32Pair(0x0022, 0x0023, 'ANLO', '類比下限顯示值', 'R/W', () => p.AnLo * mult, make32Setter(() => p.AnLo, v => p.AnLo = v));
+  add32Pair(0x0024, 0x0025, 'ANHI', '類比上限顯示值', 'R/W', () => p.AnHi * mult, make32Setter(() => p.AnHi, v => p.AnHi = v));
+  add32Pair(0x0026, 0x0027, 'DISPLAY', '目前顯示值', 'R', () => state.pv * mult);
+  add32Pair(0x0028, 0x0029, 'INLO', '輸入下限計數 (模擬)', 'R', () => 171798);
+  add32Pair(0x002A, 0x002B, 'INHI', '輸入上限計數 (模擬)', 'R', () => 5153960);
+  add32Pair(0x002C, 0x002D, 'MAX', '最大值紀錄', 'R', () => state.pvMax * mult);
+  add32Pair(0x002E, 0x002F, 'HOLD', '保持值紀錄', 'R', () => (state.holdVal ?? state.pv) * mult);
+  add32Pair(0x0030, 0x0031, 'AZ', '自動歸零偏移量', 'R', () => state.zeroOffset * mult);
+
+  return regs;
+}
+
+function buildFrameFromUI() {
+  const slave = parseInt(document.getElementById('mb-slave').value, 10) || 0;
+  const func = parseInt(document.getElementById('mb-func').value, 16);
+  const addr = parseInt(document.getElementById('mb-addr').value, 16) || 0;
+  const val = parseInt(document.getElementById('mb-val').value, 16) || 0;
+  document.getElementById('lbl-val-cnt').textContent = func === 3 ? '讀取數量 (Words)' : '寫入數值 (Hex)';
+  const pdu = [slave, func, (addr >> 8) & 0xFF, addr & 0xFF, (val >> 8) & 0xFF, val & 0xFF];
+  document.getElementById('mb-raw-hex').value = [...pdu, ...crc16Modbus(pdu)].map(toHex).join(' ');
+}
+
+function applyPreset(func, addr, val) {
+  document.getElementById('mb-slave').value = state.cm5h.Addr;
+  document.getElementById('mb-func').value = func;
+  document.getElementById('mb-addr').value = addr;
+  document.getElementById('mb-val').value = val;
+  buildFrameFromUI();
+  sendRawHex();
+}
+
+function sendModbusFrame() { buildFrameFromUI(); sendRawHex(); }
+
+function sendRawHex() {
+  const tokens = document.getElementById('mb-raw-hex').value.trim().split(/\s+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (tokens.some(isNaN) || tokens.length < 6) return appendLog('err', '封包格式錯誤');
+  const bytes = tokens.length === 6 ? [...tokens, ...crc16Modbus(tokens)] : tokens;
+  appendLog('tx', `TX >> ${bytes.map(toHex).join(' ')}`);
+
+  const body = bytes.slice(0, -2), rxCrc = bytes.slice(-2), calc = crc16Modbus(body);
+  if (rxCrc[0] !== calc[0] || rxCrc[1] !== calc[1]) return appendLog('err', 'CRC-16 校驗失敗');
+
+  if (body[0] !== state.cm5h.Addr) return appendLog('info', `站號不符 (目前 Addr=${state.cm5h.Addr})`);
+
+  const comLed = document.getElementById('led-com');
+  if (comLed) { comLed.classList.add('on'); setTimeout(() => comLed.classList.remove('on'), 220); }
+
+  const func = body[1], start = (body[2] << 8) | body[3], param = (body[4] << 8) | body[5], map = getRegisterMap();
+  if (func === 0x03) {
+    const data = [], notes = [];
+    for (let i = 0; i < param; i++) {
+      const r = map[start + i], v = r ? r.get() : 0;
+      const [b0, b1] = encodeWord(v);
+      data.push(b0, b1);
+      if (r) notes.push(`[${toHex((start+i)>>8)}${toHex((start+i)&0xFF)}h ${r.name}=${v}]`);
+    }
+    const resp = [body[0], 0x03, data.length, ...data];
+    appendLog('rx', `RX << ${[...resp, ...crc16Modbus(resp)].map(toHex).join(' ')} ${notes.join(' ')}`);
+  } else if (func === 0x06) {
+    const r = map[start];
+    if (!r || r.rw !== 'R/W') return appendLog('err', `無法寫入位址 0x${start.toString(16).toUpperCase()}`);
+    r.set(param);
+    updatePhysics();
+    appendLog('rx', `RX << ${[...body, ...crc16Modbus(body)].map(toHex).join(' ')} (已寫入 ${r.name}=${param})`);
+  }
+}
+
+function appendLog(type, text) {
+  const box = document.getElementById('mb-log');
+  const div = document.createElement('div');
+  div.className = `log-${type}`;
+  div.textContent = `[${new Date().toLocaleTimeString('zh-TW',{hour12:false})}] ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function updateRegisterTable() {
+  const tbody = document.getElementById('reg-tbody'), map = getRegisterMap();
+  tbody.innerHTML = Object.keys(map).map(Number).sort((a,b)=>a-b).map(addr => {
+    const r = map[addr], v = r.get() >>> 0;
+    return `<tr>
+      <td class="hex">${40001 + addr} / ${addr.toString(16).toUpperCase().padStart(4,'0')}h</td>
+      <td><strong>${r.name}</strong></td>
+      <td>${r.desc}</td>
+      <td>${r.rw}</td>
+      <td class="val-cell">${v | 0} (0x${v.toString(16).toUpperCase().padStart(4,'0')})</td>
+    </tr>`;
+  }).join('');
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ==================== 6. INIT & MAIN LOOP ====================
+bindHoldButton('btn-left', handleLeftShort, handleLeftLong);
+bindHoldButton('btn-up', () => handleUpDown(1), () => {
+  if (ui.mode === 'MEASURE') openQuickMenu('顯示值微調 (dZERO/dSPAN)', [
+    { key: 'dZERO', label: 'dZEro', type: 'num', min: -9999, max: 9999, dec: 1 },
+    { key: 'dSPAN', label: 'dSPAn', type: 'num', min: -9999, max: 9999, dec: 1 }
+  ]);
+  else handleUpDown(1);
+});
+bindHoldButton('btn-down', () => handleUpDown(-1), () => {
+  if (ui.mode === 'MEASURE') openQuickMenu('類比輸出微調 (AZERO/ASPAN)', [
+    { key: 'AZERO', label: 'AZEro', type: 'num', min: -9999, max: 9999, dec: 1 },
+    { key: 'ASPAN', label: 'ASPAn', type: 'num', min: -9999, max: 9999, dec: 1 }
+  ]);
+  else handleUpDown(-1);
+});
+
+syncCommStatus();
+updatePhysics(0);
+
+setInterval(() => {
+  const now = Date.now();
+  const dt = now - state.lastTick;
+  state.lastTick = now;
+
+  // 2 分鐘無操作自動返回正常顯示畫面
+  if (ui.mode !== 'MEASURE') {
+    state.idleSec += dt / 1000;
+    const rem = Math.max(0, Math.ceil(IDLE_LIMIT_S - state.idleSec));
+    document.getElementById('idle-timer-txt').textContent = `${rem} 秒`;
+    if (state.idleSec >= IDLE_LIMIT_S) {
+      ui.mode = 'MEASURE';
+      ui.editing = false;
+      state.idleSec = 0;
+    }
+  } else {
+    document.getElementById('idle-timer-txt').textContent = '--';
+  }
+
+  updatePhysics(dt);
+}, 250);
+</script>
+</body>
+</html>

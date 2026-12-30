@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+<title>BCT60 交流功率錶 — 雙模互動模擬器</title>
+<style>
+  :root {
+    --bg-dark: #12151a;
+    --panel-bg: #1e232b;
+    --bezel: #0d0f12;
+    --led-red: #ff2a2a;
+    --led-green: #22ee5b;
+    --led-amber: #ffaa00;
+    --strip-red: #8c1d24;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
+  body { background: var(--bg-dark); color: var(--text-main); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  header h1 { font-size: 1.25rem; color: var(--accent); }
+  header span { font-size: 0.85rem; color: var(--text-muted); }
+
+  .main-grid { display: grid; grid-template-columns: 520px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1050px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card-title { font-size: 0.95rem; font-weight: bold; color: #f8fafc; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+  .meter-bezel {
+    background: var(--bezel); border: 4px solid #2c333f; border-radius: 6px; padding: 14px 16px 10px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.6), inset 0 0 12px rgba(0,0,0,0.9); user-select: none;
+  }
+  .meter-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .brand-logo { font-weight: 900; font-style: italic; font-size: 1.25rem; color: #e2e8f0; letter-spacing: 0.5px; }
+  .status-leds { display: flex; gap: 8px; align-items: center; }
+  .led-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .led-label { font-size: 0.65rem; color: #94a3b8; font-weight: bold; }
+  .led-dot { width: 16px; height: 8px; border-radius: 2px; background: #222; border: 1px solid #444; transition: 0.1s; }
+  .led-dot.unit.on { background: var(--led-red); box-shadow: 0 0 8px var(--led-red); }
+  .led-dot.com.on { background: var(--led-amber); box-shadow: 0 0 8px var(--led-amber); }
+
+  .display-window { background: #07080a; border: 1px solid #1e242d; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+  .row-upper-wrap { display: flex; justify-content: space-between; align-items: center; }
+  .row-upper {
+    font-family: 'Consolas', 'Courier New', monospace; font-size: 2.3rem; font-weight: bold;
+    color: var(--led-red); text-shadow: 0 0 10px rgba(255, 42, 42, 0.55);
+    letter-spacing: 4px; text-align: right; height: 46px; line-height: 46px; flex: 1;
+  }
+  .unit-upper { font-size: 0.78rem; color: #f87171; font-weight: bold; margin-right: 8px; width: 42px; }
+  .row-lower-wrap { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 6px; }
+  .unit-indicators { display: flex; gap: 10px; align-items: center; }
+  .u-pill { font-size: 0.75rem; font-weight: bold; padding: 1px 6px; border-radius: 3px; color: #475569; border: 1px solid #1e293b; }
+  .u-pill.active { color: var(--led-green); border-color: var(--led-green); text-shadow: 0 0 6px var(--led-green); }
+  .row-lower {
+    font-family: 'Consolas', 'Courier New', monospace; font-size: 2.05rem; font-weight: bold;
+    color: var(--led-green); text-shadow: 0 0 10px rgba(34, 238, 91, 0.5);
+    letter-spacing: 4px; text-align: right; height: 40px; line-height: 40px;
+  }
+  .blink-char { animation: blink 0.55s infinite alternate; text-decoration: underline; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.25; } }
+
+  .control-strip {
+    background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+    border-radius: 4px; padding: 10px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .btn-group { display: flex; gap: 12px; }
+  .bct-btn {
+    width: 60px; height: 40px; background: #1e242b; border: 2px solid #cbd5e1; border-radius: 20px;
+    color: #fff; font-weight: bold; font-size: 0.85rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 0 #0f172a; transition: transform 0.05s, border-color 0.1s;
+  }
+  .bct-btn:active, .bct-btn.kbd-pressed {
+    transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; border-color: var(--accent); background: #2d3748;
+  }
+  .unit-tag { background: #fff; color: #000; font-weight: 900; padding: 2px 10px; border-radius: 2px; font-size: 0.85rem; }
+
+  .key-hint { font-size: 0.78rem; color: var(--text-muted); margin-top: 8px; line-height: 1.55; }
+  .key-hint code { background: #0f172a; padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+
+  .sim-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .ctrl-item { background: #161a20; padding: 8px 10px; border-radius: 6px; border: 1px solid #28303d; }
+  .ctrl-item label { display: flex; justify-content: space-between; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
+  .ctrl-item input[type=range] { width: 100%; accent-color: var(--accent); }
+  .eci-row { display: flex; gap: 8px; margin-top: 10px; }
+  .toggle-btn {
+    flex: 1; padding: 7px; border-radius: 5px; border: 1px solid var(--border);
+    background: #161a20; color: #cbd5e1; cursor: pointer; font-size: 0.8rem; font-weight: bold;
+  }
+  .toggle-btn.active { background: #065f46; border-color: #10b981; color: #fff; }
+
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .tab-btn {
+    padding: 8px 12px; background: transparent; border: none; color: var(--text-muted);
+    cursor: pointer; font-weight: bold; border-bottom: 2px solid transparent; font-size: 0.86rem;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .mb-builder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px; }
+  .mb-field { display: flex; flex-direction: column; gap: 4px; }
+  .mb-field label { font-size: 0.75rem; color: var(--text-muted); }
+  .mb-field input, .mb-field select {
+    background: #0f172a; border: 1px solid var(--border); color: #fff; padding: 6px 8px; border-radius: 4px; font-family: monospace;
+  }
+  .mb-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .preset-btn {
+    background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 4px 8px;
+    border-radius: 4px; font-size: 0.75rem; cursor: pointer;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .send-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  .send-bar input { flex: 1; background: #090d16; border: 1px solid var(--accent); color: #38bdf8; padding: 8px; font-family: monospace; border-radius: 4px; font-size: 0.9rem; }
+  .btn-primary { background: #0284c7; border: none; color: #fff; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .btn-primary:hover { background: #0369a1; }
+
+  .log-box {
+    background: #090b0e; border: 1px solid #1e293b; border-radius: 4px; padding: 10px;
+    height: 195px; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 0.8rem; line-height: 1.5;
+  }
+  .log-tx { color: #38bdf8; }
+  .log-rx { color: #4ade80; }
+  .log-err { color: #f87171; }
+  .log-info { color: #94a3b8; }
+
+  .reg-table-wrap { max-height: 440px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { background: #0f172a; color: var(--accent); position: sticky; top: 0; }
+  tr:hover { background: #1e293b; }
+  .hex { font-family: monospace; color: #fbbf24; }
+  .val-cell { font-family: monospace; color: #4ade80; font-weight: bold; }
+
+  .wiring-card { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 12px; font-size: 0.82rem; line-height: 1.6; }
+  .wiring-card h4 { color: var(--accent); margin-bottom: 6px; }
+  .wiring-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pin-table td { padding: 4px 6px; border: 1px solid #1e293b; text-align: center; font-family: monospace; font-size: 0.75rem; }
+  .pin-num { background: #1e293b; color: #fbbf24; font-weight: bold; }
+
+  /* === Responsive Auto-Scaling & Mobile Layout === */
+  html { -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; max-width: 100vw; }
+  .meter-bezel { width: 100%; }
+  .row-upper, .row-lower { word-break: keep-all; white-space: nowrap; }
+  .tabs { flex-wrap: wrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .reg-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pin-table { width: 100%; table-layout: fixed; word-break: break-word; }
+
+  @media (max-width: 1050px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 768px) {
+    body { padding: 10px; gap: 12px; }
+    header { flex-direction: column; align-items: flex-start; gap: 4px; }
+    header h1 { font-size: 1.08rem; }
+    header span { font-size: 0.78rem; }
+    .card { padding: 12px; }
+    .mb-builder { grid-template-columns: repeat(2, 1fr); }
+    .mb-builder .mb-field:last-child { grid-column: span 2; }
+    .wiring-grid { grid-template-columns: 1fr; }
+    .row-upper { font-size: clamp(1.45rem, 6.2vw, 2.2rem); letter-spacing: clamp(1px, 0.8vw, 4px); height: auto; line-height: 1.25; }
+    .row-lower { font-size: clamp(1.3rem, 5.4vw, 1.95rem); letter-spacing: clamp(1px, 0.8vw, 4px); height: auto; line-height: 1.25; }
+    .bct-btn { flex: 1; max-width: 72px; height: 42px; font-size: 0.85rem; }
+    .btn-group { flex: 1; gap: 8px; }
+    .control-strip { padding: 8px 10px; gap: 8px; }
+  }
+
+  @media (max-width: 480px) {
+    body { padding: 8px; gap: 10px; }
+    .card { padding: 10px; }
+    .card-title { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 0.9rem; }
+    .sim-controls { grid-template-columns: 1fr; }
+    .eci-row { flex-direction: column; }
+    .send-bar { flex-direction: column; }
+    .send-bar button { width: 100%; }
+    .tab-btn { padding: 6px 8px; font-size: 0.78rem; flex: 1; text-align: center; }
+    .unit-upper { width: 32px; font-size: 0.7rem; margin-right: 4px; }
+    .u-pill { font-size: 0.68rem; padding: 1px 4px; }
+    .unit-tag { font-size: 0.78rem; padding: 2px 6px; }
+    .mb-builder { grid-template-columns: 1fr; }
+    .mb-builder .mb-field:last-child { grid-column: span 1; }
+  }
+</style>
+<meta name="theme-color" content="#12151a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BCT60模擬器">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+</head>
+<body>
+
+<header>
+  <h1>BCT60 交流功率錶 — 雙模互動模擬器</h1>
+  <span>依據 BCT60 操作說明書與通訊協定修正 | 支援滑鼠與實體鍵盤 (S / → / ↑ / Enter)</span>
+</header>
+
+<div class="main-grid">
+  <!-- LEFT: PANEL & SIGNAL SIMULATOR -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. 前面板操作模擬 (8+4位數 LED 顯示)</span>
+      <span id="state-indicator" style="font-size:0.78rem; color:#38bdf8;">主畫面 (量測模式)</span>
+    </div>
+
+    <div class="meter-bezel">
+      <div class="meter-top-row">
+        <div class="brand-logo">BCT60</div>
+        <div class="status-leds">
+          <div class="led-box"><span class="led-label">WIRE</span><span id="led-wire" style="font-size:0.7rem; color:#fbbf24; font-family:monospace;">3φ4W</span></div>
+          <div class="led-box"><span class="led-label">DISP</span><span id="led-disp" style="font-size:0.7rem; color:#38bdf8; font-family:monospace;">V-Ln</span></div>
+          <div class="led-box"><span class="led-label">COM</span><div class="led-dot com" id="led-com"></div></div>
+        </div>
+      </div>
+
+      <div class="display-window">
+        <div class="row-upper-wrap">
+          <div class="unit-upper" id="upper-label">kWH</div>
+          <div class="row-upper" id="disp-upper">00001234</div>
+        </div>
+        <div class="row-lower-wrap">
+          <div class="unit-indicators">
+            <span class="u-pill active" id="pill-v">V</span>
+            <span class="u-pill" id="pill-a">A</span>
+            <span class="u-pill" id="pill-kw">KW</span>
+          </div>
+          <div class="row-lower" id="disp-lower"> 220.0</div>
+        </div>
+      </div>
+
+      <div class="control-strip">
+        <div class="btn-group">
+          <button class="bct-btn" id="btn-set" title="SET (鍵盤 S)：進入密碼 / 切換下一參數 / 跳回主畫面">SET</button>
+          <button class="bct-btn" id="btn-right" title="▶ (鍵盤 →)：主畫面切換 V/A/KW；設定中：進入編輯 / 向右位移">▶</button>
+          <button class="bct-btn" id="btn-up" title="▲ (鍵盤 ↑)：數值增加 0~9 循環 / 切換選項">▲</button>
+          <button class="bct-btn" id="btn-ent" title="E (鍵盤 Enter)：確認密碼 / 儲存並返回參數項目">E</button>
+        </div>
+        <div class="unit-tag" id="unit-badge">V</div>
+      </div>
+    </div>
+
+    <div class="key-hint">
+      <strong>BCT60 操作流程說明：</strong><br>
+      • <b>主畫面</b>：按 <code>▶</code> (<code>→</code>) 循環切換下排單位 <b>V → A → KW</b>；上排固定顯示累計用電量 <b>kWH</b>。<br>
+      • <b>進入第一層</b>：按 <code>SET</code> (<code>S</code>) → 出現 <code>PASS</code> → 按 <code>▶</code> → 輸入 <b><code>1000</code></b> (<code>▲</code> 調數 / <code>▶</code> 移位) → 按 <code>E</code> (<code>Enter</code>) 確認。<br>
+      • <b>進入第二層</b>：同上流程，密碼輸入 <b><code>2000</code></b> → 按 <code>E</code> 確認（含 <code>UrEF</code> 電壓補償、<code>ArEF</code> 電流補償、<code>U-O</code> / <code>A-O</code> 零點遮蔽）。<br>
+      • <b>瓦時歸零</b>：面板第一層 <code>rESEt</code> 設為 <b><code>1000</code></b> 按 <code>E</code> 清除；Modbus 則對 <code>0018h</code> 寫入 <b><code>1234H</code></b>。
+    </div>
+
+    <!-- Virtual AC 3-Phase Source -->
+    <div class="card-title" style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px;">
+      <span>2. 虛擬交流輸入 (R / S / T 三相模擬，假設 PF=1.0)</span>
+      <button class="preset-btn" onclick="resetEnergySim()">kWH 歸零</button>
+    </div>
+    <div class="sim-controls">
+      <div class="ctrl-item">
+        <label><span>相電壓 V-Ln (R/S/T)</span><span id="lbl-v">220.0 V</span></label>
+        <input type="range" id="sim-v" min="0" max="480" step="1" value="220">
+      </div>
+      <div class="ctrl-item">
+        <label><span>負載電流 A (每相)</span><span id="lbl-a">10.0 A</span></label>
+        <input type="range" id="sim-a" min="0" max="100" step="0.5" value="10">
+      </div>
+    </div>
+    <div class="eci-row">
+      <button class="toggle-btn" id="btn-fast-kwh" onclick="toggleFastSim()">電能加速累積：OFF</button>
+      <button class="toggle-btn" id="btn-phase-mode" onclick="cycleWireMode()">快速切換相序：<span id="quick-wire">3φ4W</span></button>
+    </div>
+  </div>
+
+  <!-- RIGHT: MODBUS RTU SIMULATOR, REGISTER TABLE & WIRING -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab-mb', this)">3. RS-485 Modbus RTU 測試</button>
+      <button class="tab-btn" onclick="switchTab('tab-reg', this)">4. 暫存器映射表 (0000h~0024h)</button>
+      <button class="tab-btn" onclick="switchTab('tab-wire', this)">5. 端子與接線說明</button>
+    </div>
+
+    <!-- TAB 1: MODBUS TESTER -->
+    <div id="tab-mb" class="tab-pane active">
+      <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
+        目前通訊參數（同步第一層）：站號 <code>Addr = <span id="mb-stat-id">01</span></code> | 鮑率 <code><span id="mb-stat-baud">9600</span> bps</code> | 格式 <code><span id="mb-stat-parity">N82</span></code>
+      </div>
+
+      <div class="mb-builder">
+        <div class="mb-field">
+          <label>站號 (Slave ID)</label>
+          <input type="number" id="mb-slave" value="1" min="1" max="99">
+        </div>
+        <div class="mb-field">
+          <label>功能碼 (Func)</label>
+          <select id="mb-func" onchange="buildFrameFromUI()">
+            <option value="03">03H 讀取暫存器</option>
+            <option value="06">06H 寫入單暫存器</option>
+          </select>
+        </div>
+        <div class="mb-field">
+          <label>起始位址 (Hex)</label>
+          <input type="text" id="mb-addr" value="0000" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label id="lbl-val-cnt">讀取數量 (Words)</label>
+          <input type="text" id="mb-val" value="0008" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label>操作</label>
+          <button class="btn-primary" onclick="sendModbusFrame()">發送指令</button>
+        </div>
+      </div>
+
+      <div class="mb-presets">
+        <span style="font-size:0.75rem; color:var(--text-muted); align-self:center;">常用指令範本：</span>
+        <button class="preset-btn" onclick="applyPreset('03','0000','0008')">讀 kWH / V / ΣA / ΣW (0000h, 8W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0008','0006')">讀 R/S/T 相電壓 (0008h, 6W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','000E','0006')">讀 R/S/T 相電流 (000Eh, 6W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0014','0003')">讀 PT / CT / Wiring (0014h, 3W)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0015','0005')">設 CT 倍率 = 5 (0015h=5)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0018','1234')">瓦時歸零 (0018h=1234h)</button>
+      </div>
+
+      <div class="send-bar">
+        <input type="text" id="mb-raw-hex" value="01 03 00 00 00 08 44 0C" placeholder="輸入完整 Hex 封包 (含 CRC 或自動補算)">
+        <button class="btn-primary" onclick="sendRawHex()">送出 Raw Hex</button>
+      </div>
+
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>通訊封包監控紀錄 (TX / RX 與數值解碼)</span>
+        <button class="preset-btn" onclick="document.getElementById('mb-log').innerHTML=''">清除紀錄</button>
+      </div>
+      <div class="log-box" id="mb-log">
+        <div class="log-info">系統就緒。預設密碼：第一層 1000、第二層 2000。支援鍵盤 S / → / ↑ / Enter 操作。</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: REGISTER MAP -->
+    <div id="tab-reg" class="tab-pane">
+      <div class="reg-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>位址 (Hex)</th>
+              <th>Words</th>
+              <th>項目說明</th>
+              <th>功能碼</th>
+              <th>單位 / 備註</th>
+              <th>即時原始值</th>
+            </tr>
+          </thead>
+          <tbody id="reg-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: WIRING INFO -->
+    <div id="tab-wire" class="tab-pane">
+      <div class="wiring-card">
+        <h4>BCT60 端子排定義 (16 Pins)</h4>
+        <table class="pin-table" style="margin-bottom:10px;">
+          <tr>
+            <td class="pin-num">9</td><td class="pin-num">10</td><td class="pin-num">11</td><td class="pin-num">12</td>
+            <td class="pin-num">13</td><td class="pin-num">14</td><td class="pin-num">15</td><td class="pin-num">16</td>
+          </tr>
+          <tr>
+            <td>1S</td><td>1L</td><td>2S</td><td>2L</td>
+            <td>3S</td><td>3L</td><td>RS-485 (+)</td><td>RS-485 (-)</td>
+          </tr>
+          <tr>
+            <td colspan="2">Input A (R相)</td><td colspan="2">Input A (S相)</td>
+            <td colspan="2">Input A (T相)</td><td colspan="2">通訊介面</td>
+          </tr>
+        </table>
+        <table class="pin-table" style="margin-bottom:12px;">
+          <tr>
+            <td class="pin-num">1</td><td class="pin-num">2</td><td class="pin-num">3</td><td class="pin-num">4</td>
+            <td class="pin-num">5</td><td class="pin-num">6</td><td class="pin-num">7</td><td class="pin-num">8</td>
+          </tr>
+          <tr>
+            <td>R / L1</td><td>S / N</td><td>T / L2</td><td>N</td>
+            <td>—</td><td>—</td><td colspan="2">AC 90~260V</td>
+          </tr>
+          <tr>
+            <td colspan="4">Input V 電壓輸入</td><td colspan="2">空腳</td><td colspan="2">工作電源 Power</td>
+          </tr>
+        </table>
+
+        <h4>支援相序接線模式 (UirE)</h4>
+        <div class="wiring-grid">
+          <div style="background:#161a20; padding:8px; border-radius:4px;">
+            <strong style="color:#fbbf24;">1φ2W (單相二線)</strong><br>
+            • 電壓輸入：1(L)、4(N)<br>
+            • 電流 CT：9(1S)、10(1L)
+          </div>
+          <div style="background:#161a20; padding:8px; border-radius:4px;">
+            <strong style="color:#fbbf24;">1φ3W (單相三線)</strong><br>
+            • 電壓輸入：1(L1)、2(N)、3(L2)<br>
+            • 電流 CT：9-10(L1)、13-14(L2)
+          </div>
+          <div style="background:#161a20; padding:8px; border-radius:4px;">
+            <strong style="color:#fbbf24;">3φ3W (三相三線 2CT)</strong><br>
+            • 電壓輸入：1(R)、2(S)、3(T)<br>
+            • <span style="color:#f87171;">※ S 與 N 相要短路</span><br>
+            • 電流 CT：9-10(R)、13-14(T)
+          </div>
+          <div style="background:#161a20; padding:8px; border-radius:4px;">
+            <strong style="color:#fbbf24;">3φ4W (三相四線 3CT)</strong><br>
+            • 電壓輸入：1(R)、2(S)、3(T)、4(N)<br>
+            • 電流 CT：9-10(R)、11-12(S)、13-14(T)
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 1. METER STATE & PARAMETERS ====================
+const WIRE_OPTS = ['1φ2W', '1φ3W', '3φ3W', '3φ4W'];
+const BAUD_OPTS = ['115200', '57600', '38400', '9600', '4800', '2400'];
+const FRAME_OPTS = ['N81', 'N82', 'E81', 'O81'];
+const DISP_OPTS = ['V-Ln', 'V-LL'];
+
+const meter = {
+  rawVLn: 220.0,
+  rawA: 10.0,
+  kwh: 1234.56,
+  fastKwh: false,
+
+  // Calculated live values
+  vLn: 220.0, vLL: 381.0,
+  vR: 220.0, vS: 220.0, vT: 220.0,
+  aR: 10.0, aS: 10.0, aT: 10.0,
+  sumA: 30.0,
+  sumW: 6600.0,
+  wR: 2200.0, wS: 2200.0, wT: 2200.0,
+
+  // Factory defaults from BCT60 manual
+  params: {
+    // Layer 1 (PASS 1000)
+    UirE: 3,      // 3φ4W
+    PT: 1,        // 1~9999
+    CT: 1,        // 1~9999
+    Addr: 1,      // 01~99
+    Baud: 3,      // 9600 (index 3)
+    Frame: 1,     // N82 (index 1)
+    rESEt: 0,     // 1000 clears kWH
+    disp: 0,      // V-Ln (index 0)
+
+    // Layer 2 (PASS 2000)
+    UrEF: 1.000,  // Voltage compensation factor
+    ArEF: 1.000,  // Current compensation factor
+    U0: 0,        // Voltage zero deadband (U-O)
+    A0: 5,        // Current zero deadband (A-O, factory: 0005)
+
+    // Modbus-specific / Calibration registers (001Fh, 0023h, 0024h)
+    kwhDep: 1,        // 001Fh: 1,2,4,8,10H,20H,40H,80H
+    calMode: 0x6409,  // 0023h: 6001H Enter, 6409H Quit
+    calMsg: 0x0000    // 0024h: A0H~A4H, 01H~04H
+  }
+};
+
+// ==================== 2. MENU STATE MACHINE ====================
+const ui = {
+  mode: 'MEASURE', // MEASURE | PASS_PROMPT | PASS_EDIT | LAYER1 | LAYER2
+  unitIdx: 0,      // 0:V, 1:A, 2:KW
+  passStr: '0000',
+  cursor: 0,       // 0 = leftmost digit in editing
+  menuIdx: 0,
+  editing: false,
+  editStr: '',
+  editEnumIdx: 0
+};
+
+const LAYER1_ITEMS = [
+  { key: 'UirE',  code: 'UirE',  name: '相序設定',       type: 'enum', opts: WIRE_OPTS },
+  { key: 'PT',    code: 'PT',    name: '比壓器倍數',     type: 'num4', min: 1, max: 9999 },
+  { key: 'CT',    code: 'CT',    name: '比流器倍數',     type: 'num4', min: 1, max: 9999 },
+  { key: 'Addr',  code: 'Addr',  name: '通訊位址',       type: 'num2', min: 1, max: 99 },
+  { key: 'Baud',  code: 'Baud',  name: '通訊鮑率',       type: 'enum', opts: BAUD_OPTS },
+  { key: 'Frame', code: 'FrAmE', name: '通訊格式',       type: 'enum', opts: FRAME_OPTS },
+  { key: 'rESEt', code: 'rESEt', name: '瓦時歸零(1000)', type: 'num4', min: 0, max: 9999 },
+  { key: 'disp',  code: 'diSP',  name: '相/線電壓顯示',  type: 'enum', opts: DISP_OPTS }
+];
+
+const LAYER2_ITEMS = [
+  { key: 'UrEF', code: 'UrEF', name: '電壓補償倍數', type: 'dec3' },
+  { key: 'ArEF', code: 'ArEF', name: '電流補償倍數', type: 'dec3' },
+  { key: 'U0',   code: 'U-O',  name: '電壓零點遮蔽', type: 'num4', min: 0, max: 9999 },
+  { key: 'A0',   code: 'A-O',  name: '電流零點遮蔽', type: 'num4', min: 0, max: 9999 }
+];
+
+function getCurrentList() {
+  return ui.mode === 'LAYER1' ? LAYER1_ITEMS : LAYER2_ITEMS;
+}
+
+// ==================== 3. BUTTON & KEYBOARD HANDLERS ====================
+document.getElementById('btn-set').addEventListener('click', handleSet);
+document.getElementById('btn-right').addEventListener('click', handleRight);
+document.getElementById('btn-up').addEventListener('click', handleUp);
+document.getElementById('btn-ent').addEventListener('click', handleEnter);
+
+function flashBtn(id) {
+  const el = document.getElementById(id);
+  el.classList.add('kbd-pressed');
+  setTimeout(() => el.classList.remove('kbd-pressed'), 140);
+}
+
+window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    if (document.activeElement.type !== 'range') return;
+  }
+  if (e.key === 's' || e.key === 'S') { flashBtn('btn-set'); handleSet(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); flashBtn('btn-right'); handleRight(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); flashBtn('btn-up'); handleUp(); }
+  else if (e.key === 'Enter') { e.preventDefault(); flashBtn('btn-ent'); handleEnter(); }
+});
+
+function handleSet() {
+  if (ui.mode === 'MEASURE') {
+    ui.mode = 'PASS_PROMPT';
+  } else if (ui.mode === 'PASS_PROMPT' || ui.mode === 'PASS_EDIT') {
+    ui.mode = 'MEASURE';
+  } else if (ui.mode === 'LAYER1' || ui.mode === 'LAYER2') {
+    if (ui.editing) {
+      ui.editing = false;
+    } else {
+      const list = getCurrentList();
+      if (ui.menuIdx < list.length - 1) {
+        ui.menuIdx++;
+      } else {
+        ui.mode = 'MEASURE'; // Last item jumps back to main screen
+      }
+    }
+  }
+  renderDisplay();
+}
+
+function handleRight() {
+  if (ui.mode === 'MEASURE') {
+    ui.unitIdx = (ui.unitIdx + 1) % 3;
+  } else if (ui.mode === 'PASS_PROMPT') {
+    ui.mode = 'PASS_EDIT';
+    ui.passStr = '0000';
+    ui.cursor = 0;
+  } else if (ui.mode === 'PASS_EDIT') {
+    ui.cursor = (ui.cursor + 1) % 4;
+  } else if (ui.mode === 'LAYER1' || ui.mode === 'LAYER2') {
+    const item = getCurrentList()[ui.menuIdx];
+    if (!ui.editing) {
+      ui.editing = true;
+      ui.cursor = 0;
+      if (item.type === 'enum') {
+        ui.editEnumIdx = meter.params[item.key];
+      } else if (item.type === 'num4') {
+        ui.editStr = String(meter.params[item.key]).padStart(4, '0');
+      } else if (item.type === 'num2') {
+        ui.editStr = String(meter.params[item.key]).padStart(2, '0');
+      } else if (item.type === 'dec3') {
+        ui.editStr = String(Math.round(meter.params[item.key] * 1000)).padStart(4, '0');
+      }
+    } else {
+      if (item.type === 'enum') {
+        ui.editEnumIdx = (ui.editEnumIdx + 1) % item.opts.length;
+      } else {
+        const len = item.type === 'num2' ? 2 : 4;
+        ui.cursor = (ui.cursor + 1) % len;
+      }
+    }
+  }
+  renderDisplay();
+}
+
+function handleUp() {
+  if (ui.mode === 'PASS_EDIT') {
+    const arr = ui.passStr.split('');
+    arr[ui.cursor] = String((parseInt(arr[ui.cursor], 10) + 1) % 10);
+    ui.passStr = arr.join('');
+  } else if ((ui.mode === 'LAYER1' || ui.mode === 'LAYER2') && ui.editing) {
+    const item = getCurrentList()[ui.menuIdx];
+    if (item.type === 'enum') {
+      ui.editEnumIdx = (ui.editEnumIdx + 1) % item.opts.length;
+    } else {
+      const arr = ui.editStr.split('');
+      arr[ui.cursor] = String((parseInt(arr[ui.cursor], 10) + 1) % 10);
+      ui.editStr = arr.join('');
+    }
+  }
+  renderDisplay();
+}
+
+function handleEnter() {
+  if (ui.mode === 'PASS_EDIT') {
+    if (ui.passStr === '1000') {
+      ui.mode = 'LAYER1';
+      ui.menuIdx = 0;
+      ui.editing = false;
+    } else if (ui.passStr === '2000') {
+      ui.mode = 'LAYER2';
+      ui.menuIdx = 0;
+      ui.editing = false;
+    } else {
+      ui.passStr = '0000';
+      ui.cursor = 0;
+    }
+  } else if ((ui.mode === 'LAYER1' || ui.mode === 'LAYER2') && ui.editing) {
+    const item = getCurrentList()[ui.menuIdx];
+    if (item.type === 'enum') {
+      meter.params[item.key] = ui.editEnumIdx;
+    } else if (item.type === 'num4' || item.type === 'num2') {
+      let val = parseInt(ui.editStr, 10);
+      if (item.key === 'rESEt') {
+        if (val === 1000) {
+          meter.kwh = 0;
+          appendLog('info', '面板操作：rESEt = 1000，已執行瓦時 (kWH) 歸零。');
+        }
+        meter.params.rESEt = 0;
+      } else {
+        val = Math.max(item.min, Math.min(item.max, val));
+        meter.params[item.key] = val;
+      }
+    } else if (item.type === 'dec3') {
+      meter.params[item.key] = parseInt(ui.editStr, 10) / 1000;
+    }
+    ui.editing = false;
+    syncCommLabels();
+    updatePhysics();
+  }
+  renderDisplay();
+}
+
+// ==================== 4. PHYSICS & DISPLAY ====================
+function updatePhysics() {
+  const p = meter.params;
+  let v = meter.rawVLn * p.UrEF * p.PT;
+  let a = meter.rawA * p.ArEF * p.CT;
+
+  // Zero deadband (fixed resolution: 0.001 units / 1mA for A-O, 0.1V for U-O)
+  if (p.U0 > 0 && v <= p.U0 * 0.1) v = 0;
+  if (p.A0 > 0 && a <= p.A0 * 0.001) a = 0;
+
+  meter.vLn = v;
+  meter.vLL = v * Math.sqrt(3);
+
+  if (p.UirE === 0) { // 1φ2W
+    meter.vR = v; meter.vS = 0; meter.vT = 0;
+    meter.aR = a; meter.aS = 0; meter.aT = 0;
+    meter.wR = v * a; meter.wS = 0; meter.wT = 0;
+    meter.sumA = a;
+    meter.sumW = meter.wR;
+  } else if (p.UirE === 1) { // 1φ3W
+    meter.vR = v; meter.vS = 0; meter.vT = v;
+    meter.aR = a; meter.aS = 0; meter.aT = a;
+    meter.wR = v * a; meter.wS = 0; meter.wT = v * a;
+    meter.sumA = a * 2;
+    meter.sumW = meter.wR + meter.wT;
+  } else if (p.UirE === 2) { // 3φ3W (2CT, assuming PF=1.0)
+    meter.vR = v; meter.vS = 0; meter.vT = v;
+    meter.aR = a; meter.aS = 0; meter.aT = a;
+    meter.wR = v * a; meter.wS = 0; meter.wT = v * a;
+    meter.sumA = a * 2;
+    meter.sumW = meter.wR + meter.wT;
+  } else { // 3φ4W
+    meter.vR = v; meter.vS = v; meter.vT = v;
+    meter.aR = a; meter.aS = a; meter.aT = a;
+    meter.wR = v * a; meter.wS = v * a; meter.wT = v * a;
+    meter.sumA = a * 3;
+    meter.sumW = meter.wR * 3;
+  }
+
+  // Energy accumulation (0.25s tick)
+  const mult = meter.fastKwh ? 3600 : 1;
+  meter.kwh += (meter.sumW / 1000.0) * (0.25 / 3600) * mult;
+
+  renderDisplay();
+  updateRegisterTable();
+}
+
+function renderDisplay() {
+  const up = document.getElementById('disp-upper');
+  const lo = document.getElementById('disp-lower');
+  const upLbl = document.getElementById('upper-label');
+  const st = document.getElementById('state-indicator');
+  const unitBadge = document.getElementById('unit-badge');
+
+  document.getElementById('led-wire').textContent = WIRE_OPTS[meter.params.UirE];
+  document.getElementById('led-disp').textContent = DISP_OPTS[meter.params.disp];
+  document.getElementById('quick-wire').textContent = WIRE_OPTS[meter.params.UirE];
+
+  ['pill-v', 'pill-a', 'pill-kw'].forEach((id, i) => {
+    document.getElementById(id).classList.toggle('active', ui.mode === 'MEASURE' && ui.unitIdx === i);
+  });
+
+  if (ui.mode === 'MEASURE') {
+    st.textContent = '主畫面 (量測模式)';
+    upLbl.textContent = 'kWH';
+    up.textContent = String(Math.floor(meter.kwh)).padStart(8, '0').slice(-8);
+
+    if (ui.unitIdx === 0) {
+      const dispV = meter.params.disp === 1 ? meter.vLL : meter.vLn;
+      lo.textContent = dispV.toFixed(1).padStart(5, ' ');
+      unitBadge.textContent = 'V';
+    } else if (ui.unitIdx === 1) {
+      lo.textContent = meter.sumA.toFixed(1).padStart(5, ' ');
+      unitBadge.textContent = 'A';
+    } else {
+      lo.textContent = (meter.sumW / 1000).toFixed(2).padStart(5, ' ');
+      unitBadge.textContent = 'KW';
+    }
+  } else if (ui.mode === 'PASS_PROMPT') {
+    st.textContent = '密碼提示 (按 ▶ 進入輸入)';
+    upLbl.textContent = 'SET';
+    up.textContent = 'PASS';
+    lo.textContent = '    ';
+    unitBadge.textContent = 'PASS';
+  } else if (ui.mode === 'PASS_EDIT') {
+    st.textContent = '輸入密碼 (1000=第一層 / 2000=第二層)';
+    upLbl.textContent = 'PASS';
+    up.innerHTML = formatBlinkStr(ui.passStr, ui.cursor);
+    lo.textContent = 'PASS';
+    unitBadge.textContent = 'PASS';
+  } else {
+    const isL1 = ui.mode === 'LAYER1';
+    const item = getCurrentList()[ui.menuIdx];
+    st.textContent = `${isL1 ? '第一層' : '第二層'} (${ui.menuIdx + 1}/${getCurrentList().length}) — ${item.name}`;
+    upLbl.textContent = isL1 ? 'L1' : 'L2';
+
+    if (!ui.editing) {
+      up.textContent = item.code;
+      if (item.type === 'enum') lo.textContent = item.opts[meter.params[item.key]];
+      else if (item.type === 'dec3') lo.textContent = meter.params[item.key].toFixed(3);
+      else if (item.type === 'num2') lo.textContent = String(meter.params[item.key]).padStart(2, '0');
+      else lo.textContent = String(meter.params[item.key]).padStart(4, '0');
+    } else {
+      up.textContent = item.code;
+      if (item.type === 'enum') {
+        lo.innerHTML = `<span class="blink-char">${item.opts[ui.editEnumIdx]}</span>`;
+      } else if (item.type === 'dec3') {
+        lo.innerHTML = formatBlinkDec3(ui.editStr, ui.cursor);
+      } else {
+        lo.innerHTML = formatBlinkStr(ui.editStr, ui.cursor);
+      }
+    }
+    unitBadge.textContent = isL1 ? 'L1' : 'L2';
+  }
+}
+
+function formatBlinkStr(str, cursor) {
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    out += (i === cursor) ? `<span class="blink-char">${str[i]}</span>` : str[i];
+  }
+  return out;
+}
+
+function formatBlinkDec3(str, cursor) {
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    out += (i === cursor) ? `<span class="blink-char">${str[i]}</span>` : str[i];
+    if (i === 0) out += '.';
+  }
+  return out;
+}
+
+// ==================== 5. CONTROLS ====================
+document.getElementById('sim-v').addEventListener('input', (e) => {
+  meter.rawVLn = parseFloat(e.target.value);
+  document.getElementById('lbl-v').textContent = `${meter.rawVLn.toFixed(1)} V`;
+  updatePhysics();
+});
+document.getElementById('sim-a').addEventListener('input', (e) => {
+  meter.rawA = parseFloat(e.target.value);
+  document.getElementById('lbl-a').textContent = `${meter.rawA.toFixed(1)} A`;
+  updatePhysics();
+});
+
+function toggleFastSim() {
+  meter.fastKwh = !meter.fastKwh;
+  const btn = document.getElementById('btn-fast-kwh');
+  btn.textContent = `電能加速累積：${meter.fastKwh ? 'ON (3600x)' : 'OFF'}`;
+  btn.classList.toggle('active', meter.fastKwh);
+}
+
+function cycleWireMode() {
+  meter.params.UirE = (meter.params.UirE + 1) % 4;
+  updatePhysics();
+}
+
+function resetEnergySim() {
+  meter.kwh = 0;
+  updatePhysics();
+}
+
+function syncCommLabels() {
+  document.getElementById('mb-stat-id').textContent = String(meter.params.Addr).padStart(2, '0');
+  document.getElementById('mb-stat-baud').textContent = BAUD_OPTS[meter.params.Baud];
+  document.getElementById('mb-stat-parity').textContent = FRAME_OPTS[meter.params.Frame];
+}
+
+// ==================== 6. MODBUS RTU ENGINE (BCT60 MAP) ====================
+function crc16Modbus(bytes) {
+  let crc = 0xFFFF;
+  for (let b of bytes) {
+    crc ^= b;
+    for (let i = 0; i < 8; i++) {
+      if (crc & 1) crc = (crc >>> 1) ^ 0xA001;
+      else crc >>>= 1;
+    }
+  }
+  return [crc & 0xFF, (crc >> 8) & 0xFF];
+}
+
+function toHex(b) { return b.toString(16).toUpperCase().padStart(2, '0'); }
+
+function getWords32(val) {
+  const n = Math.round(val) >>> 0;
+  return [(n >>> 16) & 0xFFFF, n & 0xFFFF];
+}
+
+function getRegisterMap() {
+  const p = meter.params;
+  const kwhW = getWords32(meter.kwh);
+  const vW   = getWords32((p.disp === 1 ? meter.vLL : meter.vLn) * 10);
+  const aW   = getWords32(meter.sumA * 1000);
+  const wW   = getWords32(meter.sumW);
+  const vRW  = getWords32(meter.vR * 10);
+  const vSW  = getWords32(meter.vS * 10);
+  const vTW  = getWords32(meter.vT * 10);
+  const aRW  = getWords32(meter.aR * 1000);
+  const aSW  = getWords32(meter.aS * 1000);
+  const aTW  = getWords32(meter.aT * 1000);
+
+  return {
+    0x0000: { name: 'Watt Hour (Hi)', words: 2, fc: '03H', unit: 'KWH', rw: 'R', get: () => kwhW[0] },
+    0x0001: { name: 'Watt Hour (Lo)', words: 2, fc: '03H', unit: 'KWH', rw: 'R', get: () => kwhW[1] },
+    0x0002: { name: 'Voltage (Hi)',   words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vW[0] },
+    0x0003: { name: 'Voltage (Lo)',   words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vW[1] },
+    0x0004: { name: 'Σ Current (Hi)', words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aW[0] },
+    0x0005: { name: 'Σ Current (Lo)', words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aW[1] },
+    0x0006: { name: 'Σ Watt (Hi)',    words: 2, fc: '03H', unit: 'Primary W (Signed)', rw: 'R', get: () => getWords32(meter.sumW)[0] },
+    0x0007: { name: 'Σ Watt (Lo)',    words: 2, fc: '03H', unit: 'Primary W (Signed)', rw: 'R', get: () => getWords32(meter.sumW)[1] },
+    0x0008: { name: 'V Phase R (Hi)', words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vRW[0] },
+    0x0009: { name: 'V Phase R (Lo)', words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vRW[1] },
+    0x000A: { name: 'V Phase S (Hi)', words: 2, fc: '03H', unit: '0.1V (3φ3W=0)', rw: 'R', get: () => vSW[0] },
+    0x000B: { name: 'V Phase S (Lo)', words: 2, fc: '03H', unit: '0.1V (3φ3W=0)', rw: 'R', get: () => vSW[1] },
+    0x000C: { name: 'V Phase T (Hi)', words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vTW[0] },
+    0x000D: { name: 'V Phase T (Lo)', words: 2, fc: '03H', unit: '0.1V', rw: 'R', get: () => vTW[1] },
+    0x000E: { name: 'A Line R (Hi)',  words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aRW[0] },
+    0x000F: { name: 'A Line R (Lo)',  words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aRW[1] },
+    0x0010: { name: 'A Line S (Hi)',  words: 2, fc: '03H', unit: 'mA (3φ3W=0)', rw: 'R', get: () => aSW[0] },
+    0x0011: { name: 'A Line S (Lo)',  words: 2, fc: '03H', unit: 'mA (3φ3W=0)', rw: 'R', get: () => aSW[1] },
+    0x0012: { name: 'A Line T (Hi)',  words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aTW[0] },
+    0x0013: { name: 'A Line T (Lo)',  words: 2, fc: '03H', unit: 'mA', rw: 'R', get: () => aTW[1] },
+    0x0014: { name: 'PT',             words: 1, fc: '03/06H', unit: '實際1~9999倍 (原廠表1.00~99.99誤植)', rw: 'R/W', get: () => p.PT, set: v => p.PT = Math.max(1, Math.min(9999, v)) },
+    0x0015: { name: 'CT',             words: 1, fc: '03/06H', unit: '實際1~9999倍 (原廠表1.00~99.99誤植)', rw: 'R/W', get: () => p.CT, set: v => p.CT = Math.max(1, Math.min(9999, v)) },
+    0x0016: { name: 'Wiring',              words: 1, fc: '03H',    unit: '0:3φ3W/單相(表誤植33W/343W) / 1:3φ4W(3CT)', rw: 'R',   get: () => p.UirE === 3 ? 1 : 0 },
+    0x0017: { name: 'A Zero',              words: 1, fc: '03/06H', unit: '0~100 (mA/遮蔽門檻, 面板A-O出廠5)', rw: 'R/W', get: () => p.A0, set: v => p.A0 = Math.min(100, v) },
+    0x0018: { name: 'Energy Reset',        words: 1, fc: '03/06H', unit: '唯寫觸發 1234H 清除瓦時 (面板為1000)', rw: 'R/W', get: () => 0, set: v => { if (v === 0x1234) meter.kwh = 0; } },
+    0x0019: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001A: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001B: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001C: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001D: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001E: { name: 'Reserved',            words: 1, fc: '03/06H', unit: '0 (保留)', rw: 'R/W', get: () => 0, set: () => {} },
+    0x001F: { name: 'KWH Dep',             words: 1, fc: '03/06H', unit: '1,2,4,8,10H,20H,40H,80H', rw: 'R/W', get: () => p.kwhDep, set: v => { if ([1,2,4,8,0x10,0x20,0x40,0x80].includes(v)) p.kwhDep = v; } },
+    0x0020: { name: 'R Phase Watt',        words: 1, fc: '03H',    unit: 'Secondary W (Signed)', rw: 'R', get: () => Math.max(-32768, Math.min(32767, Math.round(meter.wR / (p.PT * p.CT)))) & 0xFFFF },
+    0x0021: { name: 'S Phase Watt',        words: 1, fc: '03H',    unit: 'Secondary W (Signed, 3φ3W=0)', rw: 'R', get: () => Math.max(-32768, Math.min(32767, Math.round(meter.wS / (p.PT * p.CT)))) & 0xFFFF },
+    0x0022: { name: 'T Phase Watt',        words: 1, fc: '03H',    unit: 'Secondary W (Signed)', rw: 'R', get: () => Math.max(-32768, Math.min(32767, Math.round(meter.wT / (p.PT * p.CT)))) & 0xFFFF },
+    0x0023: { name: 'Calibration mode',    words: 1, fc: '03/06H', unit: '6001H:進入 / 6409H:離開', rw: 'R/W', get: () => p.calMode, set: v => { if (v === 0x6001 || v === 0x6409) p.calMode = v; } },
+    0x0024: { name: 'Calibration Message', words: 1, fc: '03/06H', unit: 'A0~A4H:進入 / 01~04H:儲存', rw: 'R/W', get: () => p.calMsg, set: v => { if ([0xA0,0xA1,0xA2,0xA3,0xA4,0x01,0x02,0x03,0x04].includes(v)) p.calMsg = v; } }
+  };
+}
+
+function buildFrameFromUI() {
+  const slave = parseInt(document.getElementById('mb-slave').value, 10) || 1;
+  const func  = parseInt(document.getElementById('mb-func').value, 16);
+  const addr  = parseInt(document.getElementById('mb-addr').value, 16) || 0;
+  const val   = parseInt(document.getElementById('mb-val').value, 16) || 0;
+  document.getElementById('lbl-val-cnt').textContent = func === 3 ? '讀取數量 (Words)' : '寫入數值 (Hex)';
+
+  const pdu = [slave, func, (addr >> 8) & 0xFF, addr & 0xFF, (val >> 8) & 0xFF, val & 0xFF];
+  const crc = crc16Modbus(pdu);
+  document.getElementById('mb-raw-hex').value = [...pdu, ...crc].map(toHex).join(' ');
+}
+
+function applyPreset(func, addr, val) {
+  document.getElementById('mb-slave').value = meter.params.Addr;
+  document.getElementById('mb-func').value = func;
+  document.getElementById('mb-addr').value = addr;
+  document.getElementById('mb-val').value = val;
+  buildFrameFromUI();
+  sendModbusFrame();
+}
+
+function sendModbusFrame() {
+  buildFrameFromUI();
+  sendRawHex();
+}
+
+function sendRawHex() {
+  const rawStr = document.getElementById('mb-raw-hex').value.trim();
+  const tokens = rawStr.split(/\s+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (tokens.some(isNaN) || tokens.length < 6) {
+    appendLog('err', '封包格式錯誤：請輸入有效的十六進位 Byte 序列。');
+    return;
+  }
+  let bytes = tokens.length === 6 ? [...tokens, ...crc16Modbus(tokens)] : tokens;
+  appendLog('tx', `TX >> ${bytes.map(toHex).join(' ')}`);
+
+  const body = bytes.slice(0, bytes.length - 2);
+  const rxCrc = bytes.slice(bytes.length - 2);
+  const calcCrc = crc16Modbus(body);
+  if (rxCrc[0] !== calcCrc[0] || rxCrc[1] !== calcCrc[1]) {
+    appendLog('err', `CRC-16 校驗失敗！(應為 ${toHex(calcCrc[0])} ${toHex(calcCrc[1])})`);
+    return;
+  }
+
+  const slave = body[0];
+  if (slave !== meter.params.Addr) {
+    appendLog('info', `無回應 (Timeout)：站號 ${slave} 與 Addr=${meter.params.Addr} 不符。`);
+    return;
+  }
+
+  const comLed = document.getElementById('led-com');
+  comLed.classList.add('on');
+  setTimeout(() => comLed.classList.remove('on'), 220);
+
+  const func = body[1];
+  const startAddr = (body[2] << 8) | body[3];
+  const param16 = (body[4] << 8) | body[5];
+  const regMap = getRegisterMap();
+
+  if (func === 0x03) {
+    if (param16 < 1 || param16 > 125 || startAddr > 0x0024 || (startAddr + param16 - 1) > 0x0024) {
+      const errBody = [slave, func | 0x80, 0x02];
+      appendLog('err', `RX << ${[...errBody, ...crc16Modbus(errBody)].map(toHex).join(' ')} (Illegal Data Address)`);
+      return;
+    }
+    const dataBytes = [];
+    const notes = [];
+    for (let i = 0; i < param16; i++) {
+      const a = startAddr + i;
+      const reg = regMap[a];
+      const val = reg ? reg.get() : 0;
+      dataBytes.push((val >> 8) & 0xFF, val & 0xFF);
+      if (reg) notes.push(`[${toHex(a >> 8)}${toHex(a & 0xFF)}h ${reg.name}=${val}]`);
+    }
+    const respBody = [slave, 0x03, dataBytes.length, ...dataBytes];
+    const resp = [...respBody, ...crc16Modbus(respBody)];
+    appendLog('rx', `RX << ${resp.map(toHex).join(' ')}  ${notes.join(' ')}`);
+  } else if (func === 0x06) {
+    const reg = regMap[startAddr];
+    if (!reg || reg.rw !== 'R/W') {
+      const errBody = [slave, func | 0x80, reg ? 0x01 : 0x02];
+      appendLog('err', `RX << ${[...errBody, ...crc16Modbus(errBody)].map(toHex).join(' ')} (Exception)`);
+      return;
+    }
+    reg.set(param16);
+    updatePhysics();
+    const resp = [...body, ...crc16Modbus(body)];
+    appendLog('rx', `RX << ${resp.map(toHex).join(' ')}  (已寫入 ${reg.name} = 0x${param16.toString(16).toUpperCase()})`);
+  }
+}
+
+function appendLog(type, text) {
+  const box = document.getElementById('mb-log');
+  const div = document.createElement('div');
+  div.className = `log-${type}`;
+  div.textContent = `[${new Date().toLocaleTimeString('zh-TW', { hour12: false })}] ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function updateRegisterTable() {
+  const tbody = document.getElementById('reg-tbody');
+  const map = getRegisterMap();
+  const keys = Object.keys(map).map(Number).sort((a, b) => a - b);
+  let html = '';
+  for (let addr of keys) {
+    const r = map[addr];
+    const val = r.get();
+    html += `<tr>
+      <td class="hex">${addr.toString(16).toUpperCase().padStart(4, '0')}h</td>
+      <td>${r.words}</td>
+      <td><strong>${r.name}</strong></td>
+      <td>${r.fc}</td>
+      <td>${r.unit}</td>
+      <td class="val-cell">${val} (0x${val.toString(16).toUpperCase().padStart(4, '0')})</td>
+    </tr>`;
+  }
+  tbody.innerHTML = html;
+}
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  btn.classList.add('active');
+}
+
+syncCommLabels();
+updatePhysics();
+setInterval(updatePhysics, 250);
+</script>
+</body>
+</html>

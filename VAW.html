@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADtek VAW 集合式直流多功能電力表 雙模模擬器</title>
+<style>
+  :root {
+    --bg-dark: #12151a;
+    --panel-bg: #1e232b;
+    --bezel: #0d0f12;
+    --led-red: #ff2a2a;
+    --led-green: #22ee5b;
+    --led-amber: #ffaa00;
+    --teal-strip: #007a6e;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
+  body { background: var(--bg-dark); color: var(--text-main); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  header h1 { font-size: 1.25rem; color: var(--accent); }
+  header span { font-size: 0.85rem; color: var(--text-muted); }
+
+  .main-grid { display: grid; grid-template-columns: 520px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1050px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card-title { font-size: 0.95rem; font-weight: bold; color: #f8fafc; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+  .meter-bezel {
+    background: var(--bezel); border: 4px solid #2c333f; border-radius: 6px; padding: 14px 16px 10px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.6), inset 0 0 12px rgba(0,0,0,0.9); user-select: none;
+  }
+  .meter-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .brand-logo { font-weight: 900; font-style: italic; font-size: 1.3rem; color: #e2e8f0; letter-spacing: 0.5px; }
+  .status-leds { display: flex; gap: 6px; align-items: center; }
+  .led-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .led-label { font-size: 0.65rem; color: #94a3b8; font-weight: bold; }
+  .led-dot { width: 14px; height: 8px; border-radius: 2px; background: #222; border: 1px solid #444; transition: 0.1s; }
+  .led-dot.ec.on { background: var(--led-green); box-shadow: 0 0 8px var(--led-green); }
+  .led-dot.rl.on { background: var(--led-red); box-shadow: 0 0 8px var(--led-red); }
+  .led-dot.com.on { background: var(--led-amber); box-shadow: 0 0 8px var(--led-amber); }
+
+  .display-window { background: #07080a; border: 1px solid #1e242d; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+  .row-upper {
+    font-family: 'Consolas', 'Courier New', monospace; font-size: 2.35rem; font-weight: bold;
+    color: var(--led-red); text-shadow: 0 0 10px rgba(255, 42, 42, 0.55);
+    letter-spacing: 3px; text-align: right; height: 46px; line-height: 46px; overflow: hidden;
+  }
+  .row-lower-wrap { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 4px; }
+  .mode-badge { font-size: 0.72rem; color: #64748b; font-family: monospace; }
+  .row-lower {
+    font-family: 'Consolas', 'Courier New', monospace; font-size: 1.95rem; font-weight: bold;
+    color: var(--led-green); text-shadow: 0 0 10px rgba(34, 238, 91, 0.5);
+    letter-spacing: 3px; text-align: right; height: 38px; line-height: 38px;
+  }
+  .blink-char { animation: blink 0.6s infinite alternate; text-decoration: underline; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.25; } }
+
+  .control-strip {
+    background: var(--teal-strip); border-radius: 4px; padding: 8px 12px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .btn-group { display: flex; gap: 10px; }
+  .vaw-btn {
+    width: 54px; height: 38px; background: #1e242b; border: 2px solid #cbd5e1; border-radius: 4px;
+    color: #fff; font-weight: bold; font-size: 0.78rem; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 3px 0 #0f172a; transition: transform 0.05s, border-color 0.1s;
+  }
+  .vaw-btn:active, .vaw-btn.kbd-pressed {
+    transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; border-color: var(--accent); background: #2d3748;
+  }
+  .vaw-btn .cap { background: #090b0e; width: 32px; height: 10px; border-radius: 2px; margin-bottom: 3px; border: 1px solid #475569; }
+  .unit-tag { background: #fff; color: #000; font-weight: 900; padding: 2px 10px; border-radius: 2px; font-size: 0.9rem; }
+
+  .key-hint { font-size: 0.78rem; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
+  .key-hint code { background: #0f172a; padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+
+  .sim-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .ctrl-item { background: #161a20; padding: 8px 10px; border-radius: 6px; border: 1px solid #28303d; }
+  .ctrl-item label { display: flex; justify-content: space-between; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
+  .ctrl-item input[type=range] { width: 100%; accent-color: var(--accent); }
+  .eci-row { display: flex; gap: 8px; margin-top: 10px; }
+  .toggle-btn {
+    flex: 1; padding: 7px; border-radius: 5px; border: 1px solid var(--border);
+    background: #161a20; color: #cbd5e1; cursor: pointer; font-size: 0.8rem; font-weight: bold;
+  }
+  .toggle-btn.active { background: #065f46; border-color: #10b981; color: #fff; }
+
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .tab-btn {
+    padding: 8px 14px; background: transparent; border: none; color: var(--text-muted);
+    cursor: pointer; font-weight: bold; border-bottom: 2px solid transparent; font-size: 0.88rem;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .mb-builder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px; }
+  .mb-field { display: flex; flex-direction: column; gap: 4px; }
+  .mb-field label { font-size: 0.75rem; color: var(--text-muted); }
+  .mb-field input, .mb-field select {
+    background: #0f172a; border: 1px solid var(--border); color: #fff; padding: 6px 8px; border-radius: 4px; font-family: monospace;
+  }
+  .mb-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .preset-btn {
+    background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 4px 8px;
+    border-radius: 4px; font-size: 0.75rem; cursor: pointer;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .send-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  .send-bar input { flex: 1; background: #090d16; border: 1px solid var(--accent); color: #38bdf8; padding: 8px; font-family: monospace; border-radius: 4px; font-size: 0.9rem; }
+  .btn-primary { background: #0284c7; border: none; color: #fff; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .btn-primary:hover { background: #0369a1; }
+
+  .log-box {
+    background: #090b0e; border: 1px solid #1e293b; border-radius: 4px; padding: 10px;
+    height: 195px; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 0.8rem; line-height: 1.5;
+  }
+  .log-tx { color: #38bdf8; }
+  .log-rx { color: #4ade80; }
+  .log-err { color: #f87171; }
+  .log-info { color: #94a3b8; }
+
+  .reg-table-wrap { max-height: 440px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { background: #0f172a; color: var(--accent); position: sticky; top: 0; }
+  tr:hover { background: #1e293b; }
+  .hex { font-family: monospace; color: #fbbf24; }
+  .val-cell { font-family: monospace; color: #4ade80; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ADtek VAW 10位數直流集合式電表 — 雙模互動模擬器</h1>
+  <span>支援滑鼠點擊與實體鍵盤操作 (↑ / ↓ / ↑+↓ 同時按 / ← / Enter)</span>
+</header>
+
+<div class="main-grid">
+  <!-- LEFT: PANEL & SIGNAL SIMULATOR -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. 前面板操作模擬 (96×48mm)</span>
+      <span id="state-indicator" style="font-size:0.78rem; color:#38bdf8;">量測畫面 Page 1/4</span>
+    </div>
+
+    <div class="meter-bezel">
+      <div class="meter-top-row">
+        <div class="brand-logo">ADtek</div>
+        <div class="status-leds">
+          <div class="led-box"><span class="led-label">EC1</span><div class="led-dot ec" id="led-ec1"></div></div>
+          <div class="led-box"><span class="led-label">EC2</span><div class="led-dot ec" id="led-ec2"></div></div>
+          <div class="led-box"><span class="led-label">RL1</span><div class="led-dot rl" id="led-rl1"></div></div>
+          <div class="led-box"><span class="led-label">RL2</span><div class="led-dot rl" id="led-rl2"></div></div>
+          <div class="led-box"><span class="led-label">RL3</span><div class="led-dot rl" id="led-rl3"></div></div>
+          <div class="led-box"><span class="led-label">RL4</span><div class="led-dot rl" id="led-rl4"></div></div>
+          <div class="led-box"><span class="led-label">COM</span><div class="led-dot com" id="led-com"></div></div>
+        </div>
+      </div>
+
+      <div class="display-window">
+        <div class="row-upper" id="disp-upper"> 48.00  5.000</div>
+        <div class="row-lower-wrap">
+          <div class="mode-badge" id="disp-subinfo">V / A / kW</div>
+          <div class="row-lower" id="disp-lower"> 0.240</div>
+        </div>
+      </div>
+
+      <div class="control-strip">
+        <div class="btn-group">
+          <button class="vaw-btn" id="btn-ent" title="短按或鍵盤 Enter：進入設定 / 確認儲存"><div class="cap"></div>ENT/FN</button>
+          <button class="vaw-btn" id="btn-left" title="長按1秒或鍵盤 ←：進User階層 / 跳出(Esc)；編輯中：左移"><div class="cap"></div>◄</button>
+          <button class="vaw-btn" id="btn-up" title="鍵盤 ↑：切換畫面 / 上一項 / 數值+1"><div class="cap"></div>▲</button>
+          <button class="vaw-btn" id="btn-down" title="鍵盤 ↓：切換畫面 / 下一項 / 數值-1"><div class="cap"></div>▼</button>
+        </div>
+        <div class="unit-tag" id="unit-badge">kW</div>
+      </div>
+    </div>
+
+    <div class="key-hint">
+      <strong>實體鍵盤與面板按鍵操作指南：</strong><br>
+      • <b>單鍵控制</b>：鍵盤 <code>↑</code> <code>↓</code> 對應 <code>▲</code> <code>▼</code>；<code>←</code> 對應 <code>◄</code>（按住 1 秒進 User 階層或跳出）；<code>Enter</code> 對應 <code>ENT/FN</code>（預設密碼 <code>1000</code>）。<br>
+      • <b>同時按 <code>↑</code> + <code>↓</code> 組合鍵</b>：<br>
+      &nbsp;&nbsp;1) <b>量測畫面</b>：一鍵跳回第 1 頁（<code>V / A / kW</code>）。<br>
+      &nbsp;&nbsp;2) <b>一般階層 (`rY.rSt` / `M.rSt`)</b>：快速執行繼電器復歸或最大/小值歸零。<br>
+      &nbsp;&nbsp;3) <b>數值編輯中</b>：將目前編輯數值快速歸零（設為 `0`）。
+    </div>
+
+    <!-- Virtual DC Source & ECI -->
+    <div class="card-title" style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px;">
+      <span>2. 虛擬直流輸入與外部接點 (ECI)</span>
+      <button class="preset-btn" onclick="resetEnergySim()">電能/時數歸零</button>
+    </div>
+    <div class="sim-controls">
+      <div class="ctrl-item">
+        <label><span>直流電壓輸入 (V)</span><span id="lbl-v">48.00 V</span></label>
+        <input type="range" id="sim-v" min="-60" max="600" step="0.5" value="48">
+      </div>
+      <div class="ctrl-item">
+        <label><span>直流電流輸入 (A)</span><span id="lbl-a">5.000 A</span></label>
+        <input type="range" id="sim-a" min="-50" max="200" step="0.5" value="5">
+      </div>
+    </div>
+    <div class="eci-row">
+      <button class="toggle-btn" id="btn-eci1" onclick="toggleECI(1)">ECI 1 接點：OFF (<span id="eci1-fn">rEL.Pv</span>)</button>
+      <button class="toggle-btn" id="btn-eci2" onclick="toggleECI(2)">ECI 2 接點：OFF (<span id="eci2-fn">Pv.HLd</span>)</button>
+      <button class="toggle-btn" id="btn-fast-kwh" onclick="toggleFastSim()">電能加速累積：OFF</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: MODBUS RTU SIMULATOR & REGISTER TABLE -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab-mb', this)">3. RS485 Modbus RTU 封包測試器</button>
+      <button class="tab-btn" onclick="switchTab('tab-reg', this)">4. 即時暫存器映射表 (0000h~0075h)</button>
+    </div>
+
+    <!-- TAB 1: MODBUS TESTER -->
+    <div id="tab-mb" class="tab-pane active">
+      <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
+        目前電表通訊參數（同步 E-1~E-3）：機號 <code>AdrES = <span id="mb-stat-id">1</span></code> | 鮑率 <code><span id="mb-stat-baud">9600</span> bps</code> | 格式 <code><span id="mb-stat-parity">n-8-2</span></code>
+      </div>
+
+      <div class="mb-builder">
+        <div class="mb-field">
+          <label>站號 (Slave ID)</label>
+          <input type="number" id="mb-slave" value="1" min="1" max="255">
+        </div>
+        <div class="mb-field">
+          <label>功能碼 (Func)</label>
+          <select id="mb-func" onchange="buildFrameFromUI()">
+            <option value="03">03H 讀取暫存器</option>
+            <option value="06">06H 寫入單暫存器</option>
+          </select>
+        </div>
+        <div class="mb-field">
+          <label>起始位址 (Hex)</label>
+          <input type="text" id="mb-addr" value="002A" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label id="lbl-val-cnt">讀取數量 (Words)</label>
+          <input type="text" id="mb-val" value="0002" maxlength="4" oninput="buildFrameFromUI()">
+        </div>
+        <div class="mb-field">
+          <label>操作</label>
+          <button class="btn-primary" onclick="sendModbusFrame()">發送指令</button>
+        </div>
+      </div>
+
+      <div class="mb-presets">
+        <span style="font-size:0.75rem; color:var(--text-muted); align-self:center;">常用指令範本：</span>
+        <button class="preset-btn" onclick="applyPreset('03','002A','0002')">讀電壓/電流 (002Ah, 2W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','001E','0002')">讀功率 kW (001Eh, 2W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0000','0003')">讀輸入電能 +kWh (0000h, 3W)</button>
+        <button class="preset-btn" onclick="applyPreset('03','0034','0003')">讀 Relay/系統/ECI 狀態 (0034h, 3W)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0054','0005')">設 RL1 為 DO 模式 (0054h=5)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0034','000F')">DO 強制全開 RL1~4 (需先設 Md=5, 0034h=000Fh)</button>
+        <button class="preset-btn" onclick="applyPreset('06','0037','0004')">清除最大/小值 (0037h=4)</button>
+      </div>
+
+      <div class="send-bar">
+        <input type="text" id="mb-raw-hex" value="01 03 00 2A 00 02 E5 C3" placeholder="輸入完整 Hex 封包 (含 CRC 或自動補算)">
+        <button class="btn-primary" onclick="sendRawHex()">送出 Raw Hex</button>
+      </div>
+
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>通訊封包監控紀錄 (TX / RX 與數值解碼)</span>
+        <button class="preset-btn" onclick="document.getElementById('mb-log').innerHTML=''">清除紀錄</button>
+      </div>
+      <div class="log-box" id="mb-log">
+        <div class="log-info">系統就緒。支援鍵盤 ↑ / ↓ / ↑+↓ 同時按 / ← / Enter 直接操作左側電表面板。</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: REGISTER MAP -->
+    <div id="tab-reg" class="tab-pane">
+      <div class="reg-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>位址 (Hex)</th>
+              <th>參數符號</th>
+              <th>功能說明</th>
+              <th>存取</th>
+              <th>目前原始值 (Dec / Hex)</th>
+            </tr>
+          </thead>
+          <tbody id="reg-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 1. METER STATE & PARAMETERS ====================
+const meter = {
+  rawV: 48.00, rawA: 5.000,
+  vVal: 48.00, aVal: 5.000, kwVal: 0.240,
+  posKwh: 12.45, negKwh: 0.00, runHour: 128,
+  vMin: 48.00, vMax: 48.00,
+  aMin: 5.000, aMax: 5.000,
+  kwMin: 0.240, kwMax: 0.240,
+  eci1: false, eci2: false,
+  relOffsetV: 0, relOffsetA: 0,
+  holdV: null, holdA: null, holdKW: null,
+  rlState: [false, false, false, false],
+  rlLatched: [false, false, false, false],
+  doBits: 0,
+  fastKwh: false,
+
+  params: {
+    r1_SP: 100.00, r2_SP: 100.00, r3_SP: 100.00, r4_SP: 100.00,
+    v_PvdP: 2, v_LoSC: 0.00, v_HiSC: 100.00, EY_HdP: 2,
+    AvG: 5, mvAvG: 1, d_FiLt: 0, P_CodE: 1000, A1_ProG: 0,
+    kW_dP: 3, v_PvPo: 0.00, v_PvSn: 0.00, oFL_Md: 1, v_LoCt: 0.00,
+    PLS_dv: 1, F_LoCK: 0, P_SAvE: 0,
+
+    A_PvdP: 3, A_LoSC: 0.000, A_HiSC: 100.000, A2_ProG: 0,
+    A_PvPo: 0.000, A_PvSn: 0.000, A_LoCt: 0.000,
+
+    r1_SEL: 0, r1_Md: 2, r1_HY: 0, r1_rd: 0, r1_Fd: 0, r1_ot: 0,
+    r2_SEL: 1, r2_Md: 0, r2_HY: 0, r2_rd: 0, r2_Fd: 0, r2_ot: 0,
+    r3_SEL: 2, r3_Md: 0, r3_HY: 0, r3_rd: 0, r3_Fd: 0, r3_ot: 0,
+    r4_SEL: 2, r4_Md: 0, r4_HY: 0, r4_rd: 0, r4_Fd: 0, r4_ot: 0,
+    urY_Sb: 0, urY_Sd: 0, ArY_Sb: 0, ArY_Sd: 0, rY_Sb: 0, rY_Sd: 0,
+    B_ProG: 0,
+
+    ECi_1: 1, ECi_2: 2, dEbnC: 12,
+    Ao_SEL: 0, Ao_tYP: 4, Ao_LS: 0.00, Ao_HS: 199.99, D_ProG: 0,
+    Ao_Pro: 0, Ao_SPn: 0, Ao_Lmt: 110.00,
+    AdrES: 1, bAUd: 3, Prity: 1
+  }
+};
+
+const ENUMS = {
+  dp4: ['0', '0.0', '0.00', '0.000', '0.0000'],
+  dpPower: ['0', '0.0', '0.00', '0.000', '0.0000', 'Auto'],
+  prog: ['bASiC', 'AdvnC'],
+  flock: ['nonE', 'USEr', 'EnG', 'ALL'],
+  sel: ['v.Pv', 'A.Pv', 'kW.Pv', '+kWH', '-kWH'],
+  ryMd: ['oFF', 'Lo', 'Hi', 'Lo.HLd', 'Hi.HLd', 'do', 'n.Md', 'r.Md', 'C.Md'],
+  eci: ['nonE', 'rEL.Pv', 'Pv.HLd', 'M.rSt', 'rY.rSt', 'di', 'GATE', 'rESET'],
+  aoTyp: ['v0-10', 'v0-5', 'v1-5', 'A0-20', 'A4-20', 'A0-10'],
+  baud: ['1200', '2400', '4800', '9600', '19200', '38400'],
+  parity: ['n.Stb.1', 'n.Stb.2', 'odd', 'EvEn'],
+  yesNo: ['no', 'YES'],
+  mrst: ['nonE', 'v.rSt', 'A.rSt', 'kW.rSt', 'M.rSt']
+};
+
+// ==================== 2. MENU STATE MACHINE ====================
+const ui = {
+  mode: 'MEASURE',
+  measPage: 0,
+  userIdx: 0,
+  passEntry: '0000',
+  digitCursor: 0,
+  groupIdx: 0,
+  paramIdx: 0,
+  editing: false,
+  editVal: 0,
+  tempAction: 0
+};
+
+const GROUPS = [
+  { code: 'inPt.v', name: '電壓輸入功能群組' },
+  { code: 'inPt.A', name: '電流輸入功能群組' },
+  { code: 'rELAY',  name: '繼電器輸出功能群組' },
+  { code: 'ECi',    name: '外部控制輸入群組' },
+  { code: 'Ao',     name: '類比輸出功能群組' },
+  { code: 'rS485',  name: 'RS485 通訊功能群組' }
+];
+
+function getUserMenuItems() {
+  return [
+    { key: 'r1_SP', label: 'r1.SP', type: 'num', min: -1999, max: 99999, dec: 2 },
+    { key: 'r2_SP', label: 'r2.SP', type: 'num', min: -1999, max: 99999, dec: 2 },
+    { key: 'r3_SP', label: 'r3.SP', type: 'num', min: -1999, max: 99999, dec: 2 },
+    { key: 'r4_SP', label: 'r4.SP', type: 'num', min: -1999, max: 99999, dec: 2 },
+    { key: 'ry_rst_act', label: 'rY.rSt', type: 'enum', opts: ENUMS.yesNo },
+    { key: 'vMin', label: 'v.Min', type: 'ro', val: () => meter.vMin.toFixed(meter.params.v_PvdP) },
+    { key: 'vMax', label: 'v.MAX', type: 'ro', val: () => meter.vMax.toFixed(meter.params.v_PvdP) },
+    { key: 'aMin', label: 'A.Min', type: 'ro', val: () => meter.aMin.toFixed(meter.params.A_PvdP) },
+    { key: 'aMax', label: 'A.MAX', type: 'ro', val: () => meter.aMax.toFixed(meter.params.A_PvdP) },
+    { key: 'kwMin', label: 'kW.Min', type: 'ro', val: () => meter.kwMin.toFixed(3) },
+    { key: 'kwMax', label: 'kW.MAX', type: 'ro', val: () => meter.kwMax.toFixed(3) },
+    { key: 'mrst_act', label: 'M.rSt', type: 'enum', opts: ENUMS.mrst },
+    { key: 'ver', label: 'vEr 1.1', type: 'ro', val: () => 'vAW' }
+  ];
+}
+
+function getGroupParams(gIdx) {
+  const p = meter.params;
+  if (gIdx === 0) {
+    const base = [
+      { key: 'v_PvdP', label: 'v.PvdP', type: 'enum', opts: ENUMS.dp4 },
+      { key: 'v_LoSC', label: 'v.Lo.SC', type: 'num', min: -1999, max: 9999, dec: 2 },
+      { key: 'v_HiSC', label: 'v.Hi.SC', type: 'num', min: -1999, max: 9999, dec: 2 },
+      { key: 'EY_HdP', label: 'EY.HdP', type: 'enum', opts: ENUMS.dp4 },
+      { key: 'AvG', label: 'AvG', type: 'num', min: 1, max: 99, dec: 0 },
+      { key: 'mvAvG', label: 'mv.AvG', type: 'num', min: 1, max: 10, dec: 0 },
+      { key: 'd_FiLt', label: 'd.FiLt', type: 'num', min: 0, max: 99, dec: 0 },
+      { key: 'P_CodE', label: 'P.CodE', type: 'num', min: 0, max: 9999, dec: 0 },
+      { key: 'rst_kwh', label: 'tL.rSt', type: 'enum', opts: ENUMS.yesNo },
+      { key: 'rst_hr', label: 'r.Hr.St', type: 'enum', opts: ENUMS.yesNo },
+      { key: 'A1_ProG', label: 'ProG', type: 'enum', opts: ENUMS.prog }
+    ];
+    if (p.A1_ProG === 1) {
+      base.push(
+        { key: 'kW_dP', label: 'kW.dP', type: 'enum', opts: ENUMS.dpPower },
+        { key: 'v_LoCt', label: 'v.Lo.Ct', type: 'num', min: -1999, max: 9999, dec: 2 },
+        { key: 'PLS_dv', label: 'PLS.dv', type: 'num', min: 1, max: 9999, dec: 0 },
+        { key: 'F_LoCK', label: 'F.LoCK', type: 'enum', opts: ENUMS.flock }
+      );
+    }
+    return base;
+  }
+  if (gIdx === 1) {
+    const base = [
+      { key: 'A_PvdP', label: 'A.PvdP', type: 'enum', opts: ENUMS.dp4 },
+      { key: 'A_LoSC', label: 'A.Lo.SC', type: 'num', min: -19999, max: 29999, dec: 3 },
+      { key: 'A_HiSC', label: 'A.Hi.SC', type: 'num', min: -19999, max: 29999, dec: 3 },
+      { key: 'A2_ProG', label: 'ProG', type: 'enum', opts: ENUMS.prog }
+    ];
+    if (p.A2_ProG === 1) {
+      base.push({ key: 'A_LoCt', label: 'A.Lo.Ct', type: 'num', min: -19999, max: 29999, dec: 3 });
+    }
+    return base;
+  }
+  if (gIdx === 2) {
+    const base = [
+      { key: 'r1_SEL', label: 'r1.SEL', type: 'enum', opts: ENUMS.sel },
+      { key: 'r1_Md',  label: 'rY1.Md', type: 'enum', opts: ENUMS.ryMd },
+      { key: 'r1_SP',  label: 'rY1.SP', type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'r1_HY',  label: 'rY1.HY', type: 'num', min: 0, max: 5000, dec: 0 },
+      { key: 'r2_SEL', label: 'r2.SEL', type: 'enum', opts: ENUMS.sel },
+      { key: 'r2_Md',  label: 'rY2.Md', type: 'enum', opts: ENUMS.ryMd },
+      { key: 'r2_SP',  label: 'rY2.SP', type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'r2_HY',  label: 'rY2.HY', type: 'num', min: 0, max: 5000, dec: 0 },
+      { key: 'r3_SEL', label: 'r3.SEL', type: 'enum', opts: ENUMS.sel },
+      { key: 'r3_Md',  label: 'rY3.Md', type: 'enum', opts: ENUMS.ryMd },
+      { key: 'r3_SP',  label: 'rY3.SP', type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'r3_HY',  label: 'rY3.HY', type: 'num', min: 0, max: 5000, dec: 0 },
+      { key: 'r4_SEL', label: 'r4.SEL', type: 'enum', opts: ENUMS.sel },
+      { key: 'r4_Md',  label: 'rY4.Md', type: 'enum', opts: ENUMS.ryMd },
+      { key: 'r4_SP',  label: 'rY4.SP', type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'r4_HY',  label: 'rY4.HY', type: 'num', min: 0, max: 5000, dec: 0 },
+      { key: 'B_ProG', label: 'ProG',   type: 'enum', opts: ENUMS.prog }
+    ];
+    if (p.B_ProG === 1) {
+      base.push(
+        { key: 'urY_Sb', label: 'urY.Sb', type: 'num', min: 0, max: 9999, dec: 0 },
+        { key: 'urY_Sd', label: 'urY.Sd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'ArY_Sb', label: 'ArY.Sb', type: 'num', min: 0, max: 9999, dec: 0 },
+        { key: 'ArY_Sd', label: 'ArY.Sd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'rY_Sb',  label: 'rY.Sb',  type: 'num', min: 0, max: 9999, dec: 0 },
+        { key: 'rY_Sd',  label: 'rY.Sd',  type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r1_rd',  label: 'rY1.rd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r1_Fd',  label: 'rY1.Fd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r2_rd',  label: 'rY2.rd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r2_Fd',  label: 'rY2.Fd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r3_rd',  label: 'rY3.rd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r3_Fd',  label: 'rY3.Fd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r4_rd',  label: 'rY4.rd', type: 'num', min: 0, max: 5999, dec: 0 },
+        { key: 'r4_Fd',  label: 'rY4.Fd', type: 'num', min: 0, max: 5999, dec: 0 }
+      );
+    }
+    return base;
+  }
+  if (gIdx === 3) {
+    return [
+      { key: 'ECi_1', label: 'ECi.1', type: 'enum', opts: ENUMS.eci },
+      { key: 'ECi_2', label: 'ECi.2', type: 'enum', opts: ENUMS.eci },
+      { key: 'dEbnC', label: 'dEbnC', type: 'num', min: 5, max: 255, dec: 0 }
+    ];
+  }
+  if (gIdx === 4) {
+    const base = [
+      { key: 'Ao_SEL', label: 'Ao.SEL', type: 'enum', opts: ENUMS.sel },
+      { key: 'Ao_tYP', label: 'Ao.tYP', type: 'enum', opts: ENUMS.aoTyp },
+      { key: 'Ao_LS',  label: 'Ao.LS',  type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'Ao_HS',  label: 'Ao.HS',  type: 'num', min: -19999, max: 99999, dec: 2 },
+      { key: 'D_ProG', label: 'ProG',   type: 'enum', opts: ENUMS.prog }
+    ];
+    if (p.D_ProG === 1) {
+      base.push(
+        { key: 'Ao_Pro', label: 'Ao.Pro', type: 'num', min: -38011, max: 27524, dec: 0 },
+        { key: 'Ao_SPn', label: 'Ao.SPn', type: 'num', min: -38011, max: 27524, dec: 0 },
+        { key: 'Ao_Lmt', label: 'Ao.Lmt', type: 'num', min: 0, max: 110, dec: 2 }
+      );
+    }
+    return base;
+  }
+  if (gIdx === 5) {
+    return [
+      { key: 'AdrES', label: 'AdrES', type: 'num', min: 1, max: 255, dec: 0 },
+      { key: 'bAUd',  label: 'bAUd',  type: 'enum', opts: ENUMS.baud },
+      { key: 'Prity', label: 'Prity', type: 'enum', opts: ENUMS.parity }
+    ];
+  }
+  return [];
+}
+
+// ==================== 3. BUTTON & KEYBOARD HANDLERS (Including ↑+↓ Combo) ====================
+let leftTimer = null;
+let leftLongTriggered = false;
+let leftDownActive = false;
+
+function startLeftHold() {
+  if (leftDownActive) return;
+  leftDownActive = true;
+  leftLongTriggered = false;
+  document.getElementById('btn-left').classList.add('kbd-pressed');
+  leftTimer = setTimeout(() => {
+    leftLongTriggered = true;
+    handleLeftLongPress();
+  }, 850);
+}
+
+function endLeftHold() {
+  if (!leftDownActive) return;
+  leftDownActive = false;
+  clearTimeout(leftTimer);
+  document.getElementById('btn-left').classList.remove('kbd-pressed');
+  if (!leftLongTriggered) handleLeftShortPress();
+}
+
+const btnLeft = document.getElementById('btn-left');
+btnLeft.addEventListener('mousedown', startLeftHold);
+btnLeft.addEventListener('mouseup', endLeftHold);
+btnLeft.addEventListener('mouseleave', () => {
+  if (leftDownActive) {
+    leftDownActive = false;
+    clearTimeout(leftTimer);
+    document.getElementById('btn-left').classList.remove('kbd-pressed');
+  }
+});
+
+document.getElementById('btn-ent').addEventListener('click', handleEntPress);
+document.getElementById('btn-up').addEventListener('click', () => handleUpDown(1));
+document.getElementById('btn-down').addEventListener('click', () => handleUpDown(-1));
+
+// Dual-key (▲ + ▼ simultaneous press) handler
+function handleUpDownCombo() {
+  flashButton('btn-up');
+  flashButton('btn-down');
+
+  if (ui.mode === 'MEASURE') {
+    // Jump directly back to Page 1 (V / A / kW)
+    ui.measPage = 0;
+  } else if (ui.mode === 'PASSCODE') {
+    ui.passEntry = '0000';
+    ui.digitCursor = 0;
+  } else if (ui.editing) {
+    // Quick zeroing while editing numeric parameter
+    const list = ui.mode === 'USER' ? getUserMenuItems() : getGroupParams(ui.groupIdx);
+    const item = list[ui.mode === 'USER' ? ui.userIdx : ui.paramIdx];
+    if (item && item.type === 'num') {
+      ui.editVal = 0;
+    }
+  } else if (ui.mode === 'USER') {
+    const item = getUserMenuItems()[ui.userIdx];
+    if (item && item.key === 'ry_rst_act') {
+      meter.rlLatched = [false, false, false, false];
+    } else if (item && item.key === 'mrst_act') {
+      executeSpecialOrEnum('mrst_act', 4); // ALL reset
+    }
+  }
+  renderDisplay();
+}
+
+function flashButton(id) {
+  const el = document.getElementById(id);
+  el.classList.add('kbd-pressed');
+  setTimeout(() => el.classList.remove('kbd-pressed'), 160);
+}
+
+// Physical Keyboard Listener
+const heldKeys = new Set();
+let comboHandled = false;
+
+window.addEventListener('keydown', (e) => {
+  // Ignore when user is typing in Modbus input boxes
+  const tag = document.activeElement.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    if (document.activeElement.type !== 'range') return;
+  }
+
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'Enter'].includes(e.key)) {
+    e.preventDefault();
+  }
+
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    heldKeys.add(e.key);
+    if (heldKeys.has('ArrowUp') && heldKeys.has('ArrowDown')) {
+      if (!comboHandled) {
+        comboHandled = true;
+        handleUpDownCombo();
+      }
+      return;
+    }
+    if (!e.repeat) {
+      flashButton(e.key === 'ArrowUp' ? 'btn-up' : 'btn-down');
+      handleUpDown(e.key === 'ArrowUp' ? 1 : -1);
+    } else if (!comboHandled) {
+      // Allow holding ↑ or ↓ to continuously scroll numbers
+      handleUpDown(e.key === 'ArrowUp' ? 1 : -1);
+    }
+  } else if (e.key === 'ArrowLeft') {
+    if (!e.repeat) startLeftHold();
+  } else if (e.key === 'Enter') {
+    if (!e.repeat) {
+      flashButton('btn-ent');
+      handleEntPress();
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    heldKeys.delete(e.key);
+    if (!heldKeys.has('ArrowUp') && !heldKeys.has('ArrowDown')) {
+      comboHandled = false;
+    }
+  } else if (e.key === 'ArrowLeft') {
+    endLeftHold();
+  }
+});
+
+function handleLeftLongPress() {
+  if (ui.mode === 'MEASURE') {
+    ui.mode = 'USER';
+    ui.userIdx = 0;
+    ui.editing = false;
+  } else if (ui.editing) {
+    ui.editing = false;
+  } else if (ui.mode === 'PARAM_LIST') {
+    ui.mode = 'GROUP_SELECT';
+  } else if (ui.mode === 'USER' || ui.mode === 'GROUP_SELECT' || ui.mode === 'PASSCODE') {
+    ui.mode = 'MEASURE';
+  }
+  renderDisplay();
+}
+
+function handleLeftShortPress() {
+  if (ui.mode === 'PASSCODE') {
+    ui.digitCursor = (ui.digitCursor + 1) % 4;
+  } else if (ui.editing) {
+    ui.digitCursor = (ui.digitCursor + 1) % 5;
+  }
+  renderDisplay();
+}
+
+function handleEntPress() {
+  if (ui.mode === 'MEASURE') {
+    ui.mode = 'PASSCODE';
+    ui.passEntry = '0000';
+    ui.digitCursor = 0;
+  } else if (ui.mode === 'PASSCODE') {
+    if (parseInt(ui.passEntry, 10) === meter.params.P_CodE) {
+      ui.mode = 'GROUP_SELECT';
+      ui.groupIdx = 0;
+    } else {
+      ui.passEntry = '0000';
+      ui.digitCursor = 0;
+    }
+  } else if (ui.mode === 'GROUP_SELECT') {
+    ui.mode = 'PARAM_LIST';
+    ui.paramIdx = 0;
+    ui.editing = false;
+  } else if (ui.mode === 'USER' || ui.mode === 'PARAM_LIST') {
+    const list = ui.mode === 'USER' ? getUserMenuItems() : getGroupParams(ui.groupIdx);
+    const item = list[ui.mode === 'USER' ? ui.userIdx : ui.paramIdx];
+    if (!item || item.type === 'ro') return;
+
+    const lock = meter.params.F_LoCK;
+    if ((ui.mode === 'USER' && (lock === 1 || lock === 3)) ||
+        (ui.mode === 'PARAM_LIST' && (lock === 2 || lock === 3))) {
+      return;
+    }
+
+    if (!ui.editing) {
+      ui.editing = true;
+      ui.digitCursor = 0;
+      if (item.type === 'num') {
+        ui.editVal = meter.params[item.key];
+      } else {
+        ui.tempAction = meter.params[item.key] || 0;
+      }
+    } else {
+      if (item.type === 'num') {
+        meter.params[item.key] = Math.max(item.min, Math.min(item.max, ui.editVal));
+      } else {
+        executeSpecialOrEnum(item.key, ui.tempAction);
+      }
+      ui.editing = false;
+      syncUIWithParams();
+    }
+  }
+  renderDisplay();
+}
+
+function handleUpDown(dir) {
+  if (ui.mode === 'MEASURE') {
+    ui.measPage = (ui.measPage + (dir > 0 ? 1 : 3)) % 4;
+  } else if (ui.mode === 'PASSCODE') {
+    let arr = ui.passEntry.split('');
+    let pos = 3 - ui.digitCursor;
+    let d = (parseInt(arr[pos], 10) + dir + 10) % 10;
+    arr[pos] = String(d);
+    ui.passEntry = arr.join('');
+  } else if (ui.mode === 'GROUP_SELECT') {
+    ui.groupIdx = (ui.groupIdx + (dir > 0 ? 1 : GROUPS.length - 1)) % GROUPS.length;
+  } else if (ui.mode === 'USER' || ui.mode === 'PARAM_LIST') {
+    const list = ui.mode === 'USER' ? getUserMenuItems() : getGroupParams(ui.groupIdx);
+    const idxKey = ui.mode === 'USER' ? 'userIdx' : 'paramIdx';
+    const item = list[ui[idxKey]];
+
+    if (!ui.editing) {
+      ui[idxKey] = (ui[idxKey] - dir + list.length) % list.length;
+    } else if (item.type === 'num') {
+      const step = Math.pow(10, ui.digitCursor - item.dec);
+      ui.editVal = Number((ui.editVal + dir * step).toFixed(item.dec));
+    } else if (item.type === 'enum') {
+      ui.tempAction = (ui.tempAction + dir + item.opts.length) % item.opts.length;
+    }
+  }
+  renderDisplay();
+}
+
+function executeSpecialOrEnum(key, val) {
+  if (key === 'ry_rst_act') {
+    if (val === 1) meter.rlLatched = [false, false, false, false];
+  } else if (key === 'mrst_act') {
+    if (val === 1 || val === 4) { meter.vMin = meter.vVal; meter.vMax = meter.vVal; }
+    if (val === 2 || val === 4) { meter.aMin = meter.aVal; meter.aMax = meter.aVal; }
+    if (val === 3 || val === 4) { meter.kwMin = meter.kwVal; meter.kwMax = meter.kwVal; }
+  } else if (key === 'rst_kwh') {
+    if (val === 1) { meter.posKwh = 0; meter.negKwh = 0; }
+  } else if (key === 'rst_hr') {
+    if (val === 1) { meter.runHour = 0; }
+  } else {
+    meter.params[key] = val;
+  }
+}
+
+// ==================== 4. SIMULATION LOOP & DISPLAY RENDERING ====================
+function updatePhysics() {
+  const p = meter.params;
+  let v = meter.rawV;
+  let a = meter.rawA;
+
+  if (p.v_LoCt > 0 && Math.abs(v) <= p.v_LoCt) v = 0;
+  if (p.A_LoCt > 0 && Math.abs(a) <= p.A_LoCt) a = 0;
+
+  const activeFuncs = [];
+  if (meter.eci1) activeFuncs.push(p.ECi_1);
+  if (meter.eci2) activeFuncs.push(p.ECi_2);
+
+  if (activeFuncs.includes(1)) {
+    v = v - meter.relOffsetV;
+    a = a - meter.relOffsetA;
+  }
+
+  let kw = (v * a) / 1000.0;
+
+  if (activeFuncs.includes(2)) {
+    if (meter.holdV === null) { meter.holdV = v; meter.holdA = a; meter.holdKW = kw; }
+    v = meter.holdV; a = meter.holdA; kw = meter.holdKW;
+  } else {
+    meter.holdV = null;
+  }
+
+  meter.vVal = v;
+  meter.aVal = a;
+  meter.kwVal = kw;
+
+  if (v < meter.vMin) meter.vMin = v;
+  if (v > meter.vMax) meter.vMax = v;
+  if (a < meter.aMin) meter.aMin = a;
+  if (a > meter.aMax) meter.aMax = a;
+  if (kw < meter.kwMin) meter.kwMin = kw;
+  if (kw > meter.kwMax) meter.kwMax = kw;
+
+  if (!activeFuncs.includes(6)) {
+    const mult = meter.fastKwh ? 3600 : 1;
+    const dKwh = (meter.rawV * meter.rawA / 1000.0) * (0.25 / 3600) * mult;
+    if (dKwh >= 0) meter.posKwh += dKwh;
+    else meter.negKwh += dKwh;
+  }
+
+  const sources = [meter.vVal, meter.aVal, meter.kwVal, meter.posKwh, meter.negKwh];
+  for (let i = 0; i < 4; i++) {
+    const idx = i + 1;
+    const sel = p[`r${idx}_SEL`];
+    const md  = p[`r${idx}_Md`];
+    const sp  = p[`r${idx}_SP`];
+    const hy  = p[`r${idx}_HY`];
+    const pv  = sources[sel];
+
+    if (md === 0) {
+      meter.rlState[i] = false;
+    } else if (md === 5) {
+      meter.rlState[i] = Boolean((meter.doBits >> i) & 1);
+    } else if (md === 2 || md === 4) {
+      if (pv > sp) {
+        meter.rlState[i] = true;
+        if (md === 4) meter.rlLatched[i] = true;
+      } else if (pv < sp - hy) {
+        if (md === 2) meter.rlState[i] = false;
+      }
+      if (md === 4 && meter.rlLatched[i]) meter.rlState[i] = true;
+    } else if (md === 1 || md === 3) {
+      if (pv < sp) {
+        meter.rlState[i] = true;
+        if (md === 3) meter.rlLatched[i] = true;
+      } else if (pv > sp + hy) {
+        if (md === 1) meter.rlState[i] = false;
+      }
+      if (md === 3 && meter.rlLatched[i]) meter.rlState[i] = true;
+    }
+    document.getElementById(`led-rl${idx}`).classList.toggle('on', meter.rlState[i]);
+  }
+
+  renderDisplay();
+  updateRegisterTable();
+}
+
+function renderDisplay() {
+  const up = document.getElementById('disp-upper');
+  const lo = document.getElementById('disp-lower');
+  const sub = document.getElementById('disp-subinfo');
+  const st = document.getElementById('state-indicator');
+  const p = meter.params;
+
+  if (ui.mode === 'MEASURE') {
+    const kwStr = p.kW_dP === 5 ? meter.kwVal.toPrecision(4) : meter.kwVal.toFixed(p.kW_dP);
+    lo.textContent = kwStr;
+    if (ui.measPage === 0) {
+      const vStr = meter.vVal.toFixed(p.v_PvdP).padStart(5, ' ');
+      const aStr = meter.aVal.toFixed(p.A_PvdP).padStart(6, ' ');
+      up.textContent = `${vStr} ${aStr}`;
+      sub.textContent = 'Page 1: V (左) / A (右) / kW';
+      st.textContent = '量測畫面 Page 1/4';
+    } else if (ui.measPage === 1) {
+      up.textContent = meter.posKwh.toFixed(p.EY_HdP);
+      sub.textContent = 'Page 2: 輸入電能 +kWh';
+      st.textContent = '量測畫面 Page 2/4';
+    } else if (ui.measPage === 2) {
+      up.textContent = meter.negKwh.toFixed(p.EY_HdP);
+      sub.textContent = 'Page 3: 輸出電能 -kWh';
+      st.textContent = '量測畫面 Page 3/4';
+    } else {
+      up.textContent = `${meter.runHour}Hr`;
+      sub.textContent = 'Page 4: 運轉時數 Run Hour';
+      st.textContent = '量測畫面 Page 4/4';
+    }
+  } else if (ui.mode === 'PASSCODE') {
+    st.textContent = '通關密碼驗證 (預設 1000)';
+    sub.textContent = 'PASSCODE (←移位 ↑↓調數 Enter確認)';
+    lo.textContent = 'P.CodE';
+    let html = '';
+    for (let i = 0; i < 4; i++) {
+      const isCur = (3 - i) === ui.digitCursor;
+      html += isCur ? `<span class="blink-char">${ui.passEntry[i]}</span>` : ui.passEntry[i];
+    }
+    up.innerHTML = html;
+  } else if (ui.mode === 'GROUP_SELECT') {
+    const g = GROUPS[ui.groupIdx];
+    st.textContent = `參數設定階層 (${ui.groupIdx + 1}/${GROUPS.length})`;
+    sub.textContent = g.name;
+    up.textContent = g.code;
+    lo.textContent = 'GroUP';
+  } else if (ui.mode === 'USER' || ui.mode === 'PARAM_LIST') {
+    const isUser = ui.mode === 'USER';
+    const list = isUser ? getUserMenuItems() : getGroupParams(ui.groupIdx);
+    const idx = isUser ? ui.userIdx : ui.paramIdx;
+    const item = list[idx];
+    st.textContent = isUser ? `一般操作階層 (${idx + 1}/${list.length})` : `${GROUPS[ui.groupIdx].code} (${idx + 1}/${list.length})`;
+    sub.textContent = ui.editing ? '編輯中 (Enter儲存 / 長按←放棄 / ↑+↓歸零)' : '檢視中 (Enter進入編輯)';
+    lo.textContent = item.label;
+
+    if (item.type === 'ro') {
+      up.textContent = item.val();
+    } else if (item.type === 'enum') {
+      const vIdx = ui.editing ? ui.tempAction : (meter.params[item.key] || 0);
+      up.innerHTML = ui.editing ? `<span class="blink-char">${item.opts[vIdx]}</span>` : item.opts[vIdx];
+    } else if (item.type === 'num') {
+      const val = ui.editing ? ui.editVal : meter.params[item.key];
+      const str = val.toFixed(item.dec);
+      up.innerHTML = ui.editing ? `<span class="blink-char">${str}</span>` : str;
+    }
+  }
+}
+
+// ==================== 5. VIRTUAL INPUTS & ECI ====================
+document.getElementById('sim-v').addEventListener('input', (e) => {
+  meter.rawV = parseFloat(e.target.value);
+  document.getElementById('lbl-v').textContent = `${meter.rawV.toFixed(2)} V`;
+  updatePhysics();
+});
+document.getElementById('sim-a').addEventListener('input', (e) => {
+  meter.rawA = parseFloat(e.target.value);
+  document.getElementById('lbl-a').textContent = `${meter.rawA.toFixed(3)} A`;
+  updatePhysics();
+});
+
+function toggleECI(num) {
+  const key = num === 1 ? 'eci1' : 'eci2';
+  const fnCode = num === 1 ? meter.params.ECi_1 : meter.params.ECi_2;
+  meter[key] = !meter[key];
+
+  if (meter[key]) {
+    if (fnCode === 1) {
+      meter.relOffsetV = meter.rawV;
+      meter.relOffsetA = meter.rawA;
+    } else if (fnCode === 3) {
+      meter.vMin = meter.vVal; meter.vMax = meter.vVal;
+      meter.aMin = meter.aVal; meter.aMax = meter.aVal;
+      meter.kwMin = meter.kwVal; meter.kwMax = meter.kwVal;
+    } else if (fnCode === 4) {
+      meter.rlLatched = [false, false, false, false];
+    } else if (fnCode === 7) {
+      meter.posKwh = 0; meter.negKwh = 0;
+    }
+  }
+  document.getElementById(`led-ec${num}`).classList.toggle('on', meter[key]);
+  syncUIWithParams();
+  updatePhysics();
+}
+
+function toggleFastSim() {
+  meter.fastKwh = !meter.fastKwh;
+  const btn = document.getElementById('btn-fast-kwh');
+  btn.textContent = `電能加速累積：${meter.fastKwh ? 'ON (3600x)' : 'OFF'}`;
+  btn.classList.toggle('active', meter.fastKwh);
+}
+
+function resetEnergySim() {
+  meter.posKwh = 0; meter.negKwh = 0; meter.runHour = 0;
+  updatePhysics();
+}
+
+function syncUIWithParams() {
+  const p = meter.params;
+  const b1 = document.getElementById('btn-eci1');
+  const b2 = document.getElementById('btn-eci2');
+  b1.classList.toggle('active', meter.eci1);
+  b2.classList.toggle('active', meter.eci2);
+  b1.innerHTML = `ECI 1 接點：${meter.eci1 ? 'ON' : 'OFF'} (<span>${ENUMS.eci[p.ECi_1]}</span>)`;
+  b2.innerHTML = `ECI 2 接點：${meter.eci2 ? 'ON' : 'OFF'} (<span>${ENUMS.eci[p.ECi_2]}</span>)`;
+
+  document.getElementById('mb-stat-id').textContent = p.AdrES;
+  document.getElementById('mb-stat-baud').textContent = ENUMS.baud[p.bAUd];
+  const parityFmt = ['n-8-1', 'n-8-2', 'odd', 'even'];
+  document.getElementById('mb-stat-parity').textContent = `${parityFmt[p.Prity] || 'n-8-2'} (${ENUMS.parity[p.Prity]})`;
+}
+
+// ==================== 6. MODBUS RTU ENGINE ====================
+function crc16Modbus(bytes) {
+  let crc = 0xFFFF;
+  for (let b of bytes) {
+    crc ^= b;
+    for (let i = 0; i < 8; i++) {
+      if (crc & 1) crc = (crc >>> 1) ^ 0xA001;
+      else crc >>>= 1;
+    }
+  }
+  return [crc & 0xFF, (crc >> 8) & 0xFF];
+}
+
+function toHex(b) { return b.toString(16).toUpperCase().padStart(2, '0'); }
+
+function split3Words(val) {
+  const n = Math.trunc(val);
+  const sign = n < 0 ? -1 : 1;
+  const abs = Math.abs(n);
+  const low = abs & 0xFFFF;
+  const mid = Math.floor(abs / 0x10000) & 0xFFFF;
+  const highRaw = Math.floor(abs / 0x100000000) & 0xFFFF;
+  const high = sign < 0 ? ((~highRaw + 1) & 0xFFFF) : highRaw;
+  return [high, mid, low];
+}
+
+function make3WordSetter(getter, setter, scale = 100) {
+  const buf = { h: 0, m: 0, l: 0, initialized: false };
+  const syncBuf = () => {
+    if (!buf.initialized) {
+      const [h, m, l] = split3Words(Math.round(getter() * scale));
+      buf.h = h; buf.m = m; buf.l = l; buf.initialized = true;
+    }
+  };
+  const commit = () => {
+    const signNeg = (buf.h & 0x8000) !== 0;
+    let mag = (buf.h & 0x7FFF) * 0x100000000 + buf.m * 0x10000 + buf.l;
+    if (signNeg) mag = -((0x800000000000 - mag));
+    setter(mag / scale);
+  };
+  return {
+    setHigh: v => { syncBuf(); buf.h = v & 0xFFFF; commit(); },
+    setMid:  v => { syncBuf(); buf.m = v & 0xFFFF; commit(); },
+    setLow:  v => { syncBuf(); buf.l = v & 0xFFFF; commit(); }
+  };
+}
+
+const spSetters = [1,2,3,4].map(i => make3WordSetter(() => meter.params[`r${i}_SP`], v => { meter.params[`r${i}_SP`] = v; }));
+const aoLsSetter = make3WordSetter(() => meter.params.Ao_LS, v => { meter.params.Ao_LS = v; });
+const aoHsSetter = make3WordSetter(() => meter.params.Ao_HS, v => { meter.params.Ao_HS = v; });
+
+function getRegisterMap() {
+  const p = meter.params;
+  const posKwhInt = Math.round(meter.posKwh * Math.pow(10, p.EY_HdP));
+  const negKwhInt = Math.round(meter.negKwh * Math.pow(10, p.EY_HdP));
+  const kwInt     = Math.round(meter.kwVal * (p.kW_dP === 5 ? 1000 : Math.pow(10, p.kW_dP)));
+  const kwMinInt  = Math.round(meter.kwMin * 1000);
+  const kwMaxInt  = Math.round(meter.kwMax * 1000);
+  const vInt      = Math.round(meter.vVal * Math.pow(10, p.v_PvdP));
+  const aInt      = Math.round(meter.aVal * Math.pow(10, p.A_PvdP));
+  const vMinInt   = Math.round(meter.vMin * Math.pow(10, p.v_PvdP));
+  const vMaxInt   = Math.round(meter.vMax * Math.pow(10, p.v_PvdP));
+  const aMinInt   = Math.round(meter.aMin * Math.pow(10, p.A_PvdP));
+  const aMaxInt   = Math.round(meter.aMax * Math.pow(10, p.A_PvdP));
+  const rlBits    = (meter.rlState[0]?1:0) | (meter.rlState[1]?2:0) | (meter.rlState[2]?4:0) | (meter.rlState[3]?8:0);
+  const eciBits   = (meter.eci1?1:0) | (meter.eci2?2:0);
+
+  const [posH, posM, posL] = split3Words(posKwhInt);
+  const [negH, negM, negL] = split3Words(negKwhInt);
+  const [r1H, r1M, r1L] = split3Words(Math.round(p.r1_SP * 100));
+  const [r2H, r2M, r2L] = split3Words(Math.round(p.r2_SP * 100));
+  const [r3H, r3M, r3L] = split3Words(Math.round(p.r3_SP * 100));
+  const [r4H, r4M, r4L] = split3Words(Math.round(p.r4_SP * 100));
+  const [lsH, lsM, lsL] = split3Words(Math.round(p.Ao_LS * 100));
+  const [hsH, hsM, hsL] = split3Words(Math.round(p.Ao_HS * 100));
+
+  return {
+    0x0000: { name: '+kWh (High)', desc: '輸入電能 High Word', rw: 'R', get: () => posH },
+    0x0001: { name: '+kWh (Mid)',  desc: '輸入電能 Middle Word', rw: 'R', get: () => posM },
+    0x0002: { name: '+kWh (Low)',  desc: '輸入電能 Low Word', rw: 'R', get: () => posL },
+    0x0003: { name: '-kWh (High)', desc: '輸出電能 High Word', rw: 'R', get: () => negH },
+    0x0004: { name: '-kWh (Mid)',  desc: '輸出電能 Middle Word', rw: 'R', get: () => negM },
+    0x0005: { name: '-kWh (Low)',  desc: '輸出電能 Low Word', rw: 'R', get: () => negL },
+    0x0006: { name: 'rY1.SP (Hi)', desc: 'Relay 1 動作點 (High Word)', rw: 'R/W', get: () => r1H, set: spSetters[0].setHigh },
+    0x0007: { name: 'rY1.SP (Mid)',desc: 'Relay 1 動作點 (Middle Word)', rw: 'R/W', get: () => r1M, set: spSetters[0].setMid },
+    0x0008: { name: 'rY1.SP (Lo)', desc: 'Relay 1 動作點 (Low Word)', rw: 'R/W', get: () => r1L, set: spSetters[0].setLow },
+    0x0009: { name: 'rY2.SP (Hi)', desc: 'Relay 2 動作點 (High Word)', rw: 'R/W', get: () => r2H, set: spSetters[1].setHigh },
+    0x000A: { name: 'rY2.SP (Mid)',desc: 'Relay 2 動作點 (Middle Word)', rw: 'R/W', get: () => r2M, set: spSetters[1].setMid },
+    0x000B: { name: 'rY2.SP (Lo)', desc: 'Relay 2 動作點 (Low Word)', rw: 'R/W', get: () => r2L, set: spSetters[1].setLow },
+    0x000C: { name: 'rY3.SP (Hi)', desc: 'Relay 3 動作點 (High Word)', rw: 'R/W', get: () => r3H, set: spSetters[2].setHigh },
+    0x000D: { name: 'rY3.SP (Mid)',desc: 'Relay 3 動作點 (Middle Word)', rw: 'R/W', get: () => r3M, set: spSetters[2].setMid },
+    0x000E: { name: 'rY3.SP (Lo)', desc: 'Relay 3 動作點 (Low Word)', rw: 'R/W', get: () => r3L, set: spSetters[2].setLow },
+    0x000F: { name: 'rY4.SP (Hi)', desc: 'Relay 4 動作點 (High Word)', rw: 'R/W', get: () => r4H, set: spSetters[3].setHigh },
+    0x0010: { name: 'rY4.SP (Mid)',desc: 'Relay 4 動作點 (Middle Word)', rw: 'R/W', get: () => r4M, set: spSetters[3].setMid },
+    0x0011: { name: 'rY4.SP (Lo)', desc: 'Relay 4 動作點 (Low Word)', rw: 'R/W', get: () => r4L, set: spSetters[3].setLow },
+    0x0012: { name: 'Ao.LS (Hi)',  desc: '類比輸出低值 (High Word)', rw: 'R/W', get: () => lsH, set: aoLsSetter.setHigh },
+    0x0013: { name: 'Ao.LS (Mid)', desc: '類比輸出低值 (Middle Word)', rw: 'R/W', get: () => lsM, set: aoLsSetter.setMid },
+    0x0014: { name: 'Ao.LS (Lo)',  desc: '類比輸出低值 (Low Word)', rw: 'R/W', get: () => lsL, set: aoLsSetter.setLow },
+    0x0015: { name: 'Ao.HS (Hi)',  desc: '類比輸出高值 (High Word)', rw: 'R/W', get: () => hsH, set: aoHsSetter.setHigh },
+    0x0016: { name: 'Ao.HS (Mid)', desc: '類比輸出高值 (Middle Word)', rw: 'R/W', get: () => hsM, set: aoHsSetter.setMid },
+    0x0017: { name: 'Ao.HS (Lo)',  desc: '類比輸出高值 (Low Word)', rw: 'R/W', get: () => hsL, set: aoHsSetter.setLow },
+    0x001E: { name: 'kW (High)',   desc: '功率(kW)顯示值 High Word', rw: 'R', get: () => (kwInt >> 16) & 0xFFFF },
+    0x001F: { name: 'kW (Low)',    desc: '功率(kW)顯示值 Low Word', rw: 'R', get: () => kwInt & 0xFFFF },
+    0x0020: { name: 'kW.Min (Hi)', desc: '功率最小儲存值 High Word', rw: 'R', get: () => (kwMinInt >> 16) & 0xFFFF },
+    0x0021: { name: 'kW.Min (Lo)', desc: '功率最小儲存值 Low Word', rw: 'R', get: () => kwMinInt & 0xFFFF },
+    0x0022: { name: 'kW.Max (Hi)', desc: '功率最大儲存值 High Word', rw: 'R', get: () => (kwMaxInt >> 16) & 0xFFFF },
+    0x0023: { name: 'kW.Max (Lo)', desc: '功率最大儲存值 Low Word', rw: 'R', get: () => kwMaxInt & 0xFFFF },
+    0x0024: { name: 'RunHr (Hi)',  desc: '運轉時間 High Word', rw: 'R', get: () => (meter.runHour >> 16) & 0xFFFF },
+    0x0025: { name: 'RunHr (Lo)',  desc: '運轉時間 Low Word', rw: 'R', get: () => meter.runHour & 0xFFFF },
+    0x002A: { name: 'v.Pv',        desc: '電壓顯示值 (1 Word)', rw: 'R', get: () => vInt & 0xFFFF },
+    0x002B: { name: 'A.Pv',        desc: '電流顯示值 (1 Word)', rw: 'R', get: () => aInt & 0xFFFF },
+    0x002C: { name: 'v.Min',       desc: '電壓最小顯示儲存值', rw: 'R', get: () => vMinInt & 0xFFFF },
+    0x002D: { name: 'v.Max',       desc: '電壓最大顯示儲存值', rw: 'R', get: () => vMaxInt & 0xFFFF },
+    0x002E: { name: 'A.Min',       desc: '電流最小顯示儲存值', rw: 'R', get: () => aMinInt & 0xFFFF },
+    0x002F: { name: 'A.Max',       desc: '電流最大顯示儲存值', rw: 'R', get: () => aMaxInt & 0xFFFF },
+    0x0030: { name: 'v.PvdP',      desc: '電壓小數點 (0~4)', rw: 'R/W', get: () => p.v_PvdP, set: v => p.v_PvdP = Math.min(4, v) },
+    0x0031: { name: 'A.PvdP',      desc: '電流小數點 (0~4)', rw: 'R/W', get: () => p.A_PvdP, set: v => p.A_PvdP = Math.min(4, v) },
+    0x0032: { name: 'kW.dP',       desc: '功率小數點 (0~5)', rw: 'R/W', get: () => p.kW_dP, set: v => p.kW_dP = Math.min(5, v) },
+    0x0033: { name: 'EY.HdP',      desc: '電能小數點 (0~4)', rw: 'R/W', get: () => p.EY_HdP, set: v => p.EY_HdP = Math.min(4, v) },
+    0x0034: { name: 'RELAY STATUS',desc: 'bit0~3: RL1~RL4 狀態/DO寫入', rw: 'R/W', get: () => rlBits, set: v => { meter.doBits = v & 0x0F; } },
+    0x0035: { name: 'SYSTEM STATUS',desc: '儀表自我檢測狀態 (0=正常)', rw: 'R', get: () => 0 },
+    0x0036: { name: 'ECI STATUS',  desc: 'bit0~1: ECI1~2 接點狀態', rw: 'R', get: () => eciBits },
+    0x0037: { name: 'M.rSt',       desc: '寫入 1:V, 2:A, 3:kW, 4:ALL 歸零', rw: 'R/W', get: () => 0, set: v => executeSpecialOrEnum('mrst_act', v) },
+    0x0038: { name: 'uLo.SC',      desc: '電壓顯示低值 (-1999~9999)', rw: 'R/W', get: () => Math.round(p.v_LoSC*100), set: v => p.v_LoSC = v/100 },
+    0x0039: { name: 'uH.SC',       desc: '電壓顯示高值 (-1999~9999)', rw: 'R/W', get: () => Math.round(p.v_HiSC*100), set: v => p.v_HiSC = v/100 },
+    0x003A: { name: 'ALo.SC',      desc: '電流顯示低值 (-19999~29999)', rw: 'R/W', get: () => Math.round(p.A_LoSC*1000), set: v => p.A_LoSC = v/1000 },
+    0x003B: { name: 'AH.SC',       desc: '電流顯示高值 (-19999~29999)', rw: 'R/W', get: () => Math.round(p.A_HiSC*1000), set: v => p.A_HiSC = v/1000 },
+    0x003C: { name: 'uPv.Po',      desc: '電壓顯示低值微調', rw: 'R/W', get: () => Math.round(p.v_PvPo*100), set: v => p.v_PvPo = v/100 },
+    0x003D: { name: 'uPv.Sn',      desc: '電壓顯示高值微調', rw: 'R/W', get: () => Math.round(p.v_PvSn*100), set: v => p.v_PvSn = v/100 },
+    0x003E: { name: 'uP.S.CL',     desc: '清除電壓微調 (0:None,1:Zo,2:Sn,3:Both)', rw: 'R/W', get: () => 0, set: v => { if (v===1||v===3) p.v_PvPo=0; if (v===2||v===3) p.v_PvSn=0; } },
+    0x003F: { name: 'APv.Po',      desc: '電流顯示低值微調', rw: 'R/W', get: () => Math.round(p.A_PvPo*1000), set: v => p.A_PvPo = v/1000 },
+    0x0040: { name: 'APv.Sn',      desc: '電流顯示高值微調', rw: 'R/W', get: () => Math.round(p.A_PvSn*1000), set: v => p.A_PvSn = v/1000 },
+    0x0041: { name: 'AP.S.CL',     desc: '清除電流微調 (0:None,1:Zo,2:Sn,3:Both)', rw: 'R/W', get: () => 0, set: v => { if (v===1||v===3) p.A_PvPo=0; if (v===2||v===3) p.A_PvSn=0; } },
+    0x0042: { name: 'u.Lo.Ct',     desc: '電壓低值遮蔽', rw: 'R/W', get: () => Math.round(p.v_LoCt*100), set: v => p.v_LoCt = v/100 },
+    0x0043: { name: 'ALo.Ct',      desc: '電流低值遮蔽', rw: 'R/W', get: () => Math.round(p.A_LoCt*1000), set: v => p.A_LoCt = v/1000 },
+    0x0044: { name: 'AvG',         desc: '電壓及電流平均值次數 (1~99)', rw: 'R/W', get: () => p.AvG, set: v => p.AvG = Math.max(1, Math.min(99, v)) },
+    0x0045: { name: 'mv.AvG',      desc: '移動平均次數 (1~10)', rw: 'R/W', get: () => p.mvAvG, set: v => p.mvAvG = Math.max(1, Math.min(10, v)) },
+    0x0046: { name: 'd.FiLt',      desc: '數位濾波次數 (0~99)', rw: 'R/W', get: () => p.d_FiLt, set: v => p.d_FiLt = Math.min(99, v) },
+    0x0047: { name: 'P.CodE',      desc: '參數設定階層密碼 (0000~9999)', rw: 'R/W', get: () => p.P_CodE, set: v => p.P_CodE = v % 10000 },
+    0x0048: { name: 'F.LoCK',      desc: '階層鎖定 (0:none,1:User,2:Eng,3:ALL)', rw: 'R/W', get: () => p.F_LoCK, set: v => p.F_LoCK = v % 4 },
+    0x0049: { name: 'tL.rSt',      desc: '寫入 1: 輸入電能(+kWh)歸零', rw: 'R/W', get: () => 0, set: v => { if (v===1) { meter.posKwh=0; } } },
+    0x004A: { name: 'r.Hr.St',     desc: '寫入 1: 運轉時間歸零', rw: 'R/W', get: () => 0, set: v => { if (v===1) meter.runHour=0; } },
+    0x004D: { name: 'urY.Sb',      desc: '電壓啟動不動作帶 (0~9999)', rw: 'R/W', get: () => p.urY_Sb, set: v => p.urY_Sb = Math.min(9999, v) },
+    0x004E: { name: 'urY.Sd',      desc: '電壓啟動延遲 (0.1s)', rw: 'R/W', get: () => p.urY_Sd, set: v => p.urY_Sd = Math.min(5999, v) },
+    0x004F: { name: 'ArY.Sb',      desc: '電流啟動不動作帶 (0~9999)', rw: 'R/W', get: () => p.ArY_Sb, set: v => p.ArY_Sb = Math.min(9999, v) },
+    0x0050: { name: 'ArY.Sd',      desc: '電流啟動延遲 (0.1s)', rw: 'R/W', get: () => p.ArY_Sd, set: v => p.ArY_Sd = Math.min(5999, v) },
+    0x0051: { name: 'rY.Sb',       desc: '功率啟動不動作帶 (0~9999)', rw: 'R/W', get: () => p.rY_Sb, set: v => p.rY_Sb = Math.min(9999, v) },
+    0x0052: { name: 'rY.Sd',       desc: '功率啟動延遲 (0.1s)', rw: 'R/W', get: () => p.rY_Sd, set: v => p.rY_Sd = Math.min(5999, v) },
+    0x0053: { name: 'r1.SEL',      desc: 'Relay 1 對應參數 (0~4)', rw: 'R/W', get: () => p.r1_SEL, set: v => p.r1_SEL = v % 5 },
+    0x0054: { name: 'rY1.Md',      desc: 'Relay 1 動作模式 (0~8, 5=DO)', rw: 'R/W', get: () => p.r1_Md, set: v => p.r1_Md = v % 9 },
+    0x0055: { name: 'rY1.HY',      desc: 'Relay 1 復歸間隙 (0~5000)', rw: 'R/W', get: () => p.r1_HY, set: v => p.r1_HY = Math.min(5000, v) },
+    0x0056: { name: 'rY1.rd',      desc: 'Relay 1 動作延遲 (0.1s)', rw: 'R/W', get: () => p.r1_rd, set: v => p.r1_rd = Math.min(5999, v) },
+    0x0057: { name: 'rY1.Fd/ot',   desc: 'Relay 1 復歸延遲/動作時間 (0.1s)', rw: 'R/W', get: () => p.r1_Fd, set: v => p.r1_Fd = Math.min(5999, v) },
+    0x0058: { name: 'r2.SEL',      desc: 'Relay 2 對應參數 (0~4)', rw: 'R/W', get: () => p.r2_SEL, set: v => p.r2_SEL = v % 5 },
+    0x0059: { name: 'rY2.Md',      desc: 'Relay 2 動作模式 (0~8, 5=DO)', rw: 'R/W', get: () => p.r2_Md, set: v => p.r2_Md = v % 9 },
+    0x005A: { name: 'rY2.HY',      desc: 'Relay 2 復歸間隙 (0~5000)', rw: 'R/W', get: () => p.r2_HY, set: v => p.r2_HY = Math.min(5000, v) },
+    0x005B: { name: 'rY2.rd',      desc: 'Relay 2 動作延遲 (0.1s)', rw: 'R/W', get: () => p.r2_rd, set: v => p.r2_rd = Math.min(5999, v) },
+    0x005C: { name: 'rY2.Fd/ot',   desc: 'Relay 2 復歸延遲/動作時間 (0.1s)', rw: 'R/W', get: () => p.r2_Fd, set: v => p.r2_Fd = Math.min(5999, v) },
+    0x005D: { name: 'r3.SEL',      desc: 'Relay 3 對應參數 (0~4)', rw: 'R/W', get: () => p.r3_SEL, set: v => p.r3_SEL = v % 5 },
+    0x005E: { name: 'rY3.Md',      desc: 'Relay 3 動作模式 (0~8, 5=DO)', rw: 'R/W', get: () => p.r3_Md, set: v => p.r3_Md = v % 9 },
+    0x005F: { name: 'rY3.HY',      desc: 'Relay 3 復歸間隙 (0~5000)', rw: 'R/W', get: () => p.r3_HY, set: v => p.r3_HY = Math.min(5000, v) },
+    0x0060: { name: 'rY3.rd',      desc: 'Relay 3 動作延遲 (0.1s)', rw: 'R/W', get: () => p.r3_rd, set: v => p.r3_rd = Math.min(5999, v) },
+    0x0061: { name: 'rY3.Fd/ot',   desc: 'Relay 3 復歸延遲/動作時間 (0.1s)', rw: 'R/W', get: () => p.r3_Fd, set: v => p.r3_Fd = Math.min(5999, v) },
+    0x0062: { name: 'r4.SEL',      desc: 'Relay 4 對應參數 (0~4)', rw: 'R/W', get: () => p.r4_SEL, set: v => p.r4_SEL = v % 5 },
+    0x0063: { name: 'rY4.Md',      desc: 'Relay 4 動作模式 (0~8, 5=DO)', rw: 'R/W', get: () => p.r4_Md, set: v => p.r4_Md = v % 9 },
+    0x0064: { name: 'rY4.HY',      desc: 'Relay 4 復歸間隙 (0~5000)', rw: 'R/W', get: () => p.r4_HY, set: v => p.r4_HY = Math.min(5000, v) },
+    0x0065: { name: 'rY4.rd',      desc: 'Relay 4 動作延遲 (0.1s)', rw: 'R/W', get: () => p.r4_rd, set: v => p.r4_rd = Math.min(5999, v) },
+    0x0066: { name: 'rY4.Fd/ot',   desc: 'Relay 4 復歸延遲/動作時間 (0.1s)', rw: 'R/W', get: () => p.r4_Fd, set: v => p.r4_Fd = Math.min(5999, v) },
+    0x0067: { name: 'rY.rSt',      desc: '寫入 1: 強制復歸保持之繼電器', rw: 'R/W', get: () => 0, set: v => { if (v===1) meter.rlLatched=[false,false,false,false]; } },
+    0x006A: { name: 'ECi.1',       desc: '外部控制輸入 1 功能 (0~7)', rw: 'R/W', get: () => p.ECi_1, set: v => { p.ECi_1 = v % 8; syncUIWithParams(); } },
+    0x006B: { name: 'ECi.2',       desc: '外部控制輸入 2 功能 (0~7)', rw: 'R/W', get: () => p.ECi_2, set: v => { p.ECi_2 = v % 8; syncUIWithParams(); } },
+    0x006C: { name: 'dEbnC',       desc: 'ECI 去彈跳時間 (5~255)', rw: 'R/W', get: () => p.dEbnC, set: v => p.dEbnC = Math.max(5, Math.min(255, v)) },
+    0x006D: { name: 'Ao.SEL',      desc: '類比輸出對應參數 (0~4)', rw: 'R/W', get: () => p.Ao_SEL, set: v => p.Ao_SEL = v % 5 },
+    0x006E: { name: 'Ao.tYP',      desc: '類比輸出範圍型式 (0~5)', rw: 'R/W', get: () => p.Ao_tYP, set: v => p.Ao_tYP = v % 6 },
+    0x006F: { name: 'P.S.CL',      desc: '清除類比輸出微調 (0:None,1:Zo,2:Sn,3:Both)', rw: 'R/W', get: () => 0, set: v => { if (v===1||v===3) p.Ao_Pro=0; if (v===2||v===3) p.Ao_SPn=0; } },
+    0x0070: { name: 'Ao.Lmt',      desc: '類比輸出上限限制 (0~110.00%)', rw: 'R/W', get: () => Math.round(p.Ao_Lmt*100), set: v => p.Ao_Lmt = Math.min(11000, v)/100 },
+    0x0073: { name: 'AdrES',       desc: 'RS485 通訊機號 (1~255)', rw: 'R/W', get: () => p.AdrES, set: v => { if(v>=1 && v<=255) { p.AdrES = v; syncUIWithParams(); } } },
+    0x0074: { name: 'bAUd',        desc: '通訊速率 (0:1200 ~ 5:38400)', rw: 'R/W', get: () => p.bAUd, set: v => { p.bAUd = v % 6; syncUIWithParams(); } },
+    0x0075: { name: 'Prity',       desc: '同位元 (0:N81,1:N82,2:Odd,3:Even)', rw: 'R/W', get: () => p.Prity, set: v => { p.Prity = v % 4; syncUIWithParams(); } }
+  };
+}
+
+function buildFrameFromUI() {
+  const slave = parseInt(document.getElementById('mb-slave').value, 10) || 1;
+  const func  = parseInt(document.getElementById('mb-func').value, 16);
+  const addr  = parseInt(document.getElementById('mb-addr').value, 16) || 0;
+  const val   = parseInt(document.getElementById('mb-val').value, 16) || 0;
+  document.getElementById('lbl-val-cnt').textContent = func === 3 ? '讀取數量 (Words)' : '寫入數值 (Hex)';
+
+  const pdu = [slave, func, (addr >> 8) & 0xFF, addr & 0xFF, (val >> 8) & 0xFF, val & 0xFF];
+  const crc = crc16Modbus(pdu);
+  const full = [...pdu, ...crc];
+  document.getElementById('mb-raw-hex').value = full.map(toHex).join(' ');
+}
+
+function applyPreset(func, addr, val) {
+  document.getElementById('mb-slave').value = meter.params.AdrES;
+  document.getElementById('mb-func').value = func;
+  document.getElementById('mb-addr').value = addr;
+  document.getElementById('mb-val').value = val;
+  buildFrameFromUI();
+  sendModbusFrame();
+}
+
+function sendModbusFrame() {
+  buildFrameFromUI();
+  sendRawHex();
+}
+
+function sendRawHex() {
+  const rawStr = document.getElementById('mb-raw-hex').value.trim();
+  const tokens = rawStr.split(/\s+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (tokens.some(isNaN) || tokens.length < 6) {
+    appendLog('err', '封包格式錯誤：請輸入有效的十六進位 Byte 序列。');
+    return;
+  }
+
+  let bytes = tokens;
+  if (bytes.length === 6) {
+    bytes = [...bytes, ...crc16Modbus(bytes)];
+  }
+  appendLog('tx', `TX >> ${bytes.map(toHex).join(' ')}`);
+
+  const body = bytes.slice(0, bytes.length - 2);
+  const rxCrc = bytes.slice(bytes.length - 2);
+  const calcCrc = crc16Modbus(body);
+  if (rxCrc[0] !== calcCrc[0] || rxCrc[1] !== calcCrc[1]) {
+    appendLog('err', `CRC-16 校驗失敗！(收到 ${toHex(rxCrc[0])} ${toHex(rxCrc[1])}，應為 ${toHex(calcCrc[0])} ${toHex(calcCrc[1])})`);
+    return;
+  }
+
+  const slave = body[0];
+  if (slave !== meter.params.AdrES) {
+    appendLog('info', `無回應 (Timeout)：封包站號 ${slave} 與電表設定 AdrES=${meter.params.AdrES} 不符。`);
+    return;
+  }
+
+  const comLed = document.getElementById('led-com');
+  comLed.classList.add('on');
+  setTimeout(() => comLed.classList.remove('on'), 220);
+
+  const func = body[1];
+  const startAddr = (body[2] << 8) | body[3];
+  const param16 = (body[4] << 8) | body[5];
+  const regMap = getRegisterMap();
+
+  if (func === 0x03) {
+    const count = param16;
+    if (count < 1 || count > 32) {
+      sendException(slave, func, 0x03);
+      return;
+    }
+    const dataBytes = [];
+    const decodedNotes = [];
+    for (let i = 0; i < count; i++) {
+      const a = startAddr + i;
+      const reg = regMap[a];
+      const val = reg ? reg.get() : 0;
+      dataBytes.push((val >> 8) & 0xFF, val & 0xFF);
+      if (reg) decodedNotes.push(`[${toHex(a >> 8)}${toHex(a & 0xFF)}h ${reg.name}=${val}]`);
+    }
+    const respBody = [slave, 0x03, dataBytes.length, ...dataBytes];
+    const resp = [...respBody, ...crc16Modbus(respBody)];
+    appendLog('rx', `RX << ${resp.map(toHex).join(' ')}  ${decodedNotes.join(' ')}`);
+  } else if (func === 0x06) {
+    const reg = regMap[startAddr];
+    if (!reg) {
+      sendException(slave, func, 0x02);
+      return;
+    }
+    if (reg.rw !== 'R/W') {
+      sendException(slave, func, 0x01);
+      return;
+    }
+    reg.set(param16);
+    updatePhysics();
+    const resp = [...body, ...crc16Modbus(body)];
+    let extraNote = '';
+    if (startAddr === 0x0034) {
+      const anyDo = [1,2,3,4].some(i => meter.params[`r${i}_Md`] === 5);
+      if (!anyDo) extraNote = ' [提醒: 目前 Relay 未設為 5(DO) 模式，僅更新暫存器/指示]';
+    }
+    appendLog('rx', `RX << ${resp.map(toHex).join(' ')}  (已寫入 ${reg.name} = ${param16})${extraNote}`);
+  } else {
+    sendException(slave, func, 0x01);
+  }
+}
+
+function sendException(slave, func, exCode) {
+  const errBody = [slave, func | 0x80, exCode];
+  const errFrame = [...errBody, ...crc16Modbus(errBody)];
+  appendLog('err', `RX << ${errFrame.map(toHex).join(' ')} (Modbus Exception Code 0x${toHex(exCode)})`);
+}
+
+function appendLog(type, text) {
+  const box = document.getElementById('mb-log');
+  const div = document.createElement('div');
+  div.className = `log-${type}`;
+  const ts = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  div.textContent = `[${ts}] ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ==================== 7. REGISTER TABLE & TABS ====================
+function updateRegisterTable() {
+  const tbody = document.getElementById('reg-tbody');
+  const map = getRegisterMap();
+  const keys = Object.keys(map).map(Number).sort((a, b) => a - b);
+  let html = '';
+  for (let addr of keys) {
+    const r = map[addr];
+    const val = r.get();
+    const hexAddr = addr.toString(16).toUpperCase().padStart(4, '0') + 'h';
+    const hexVal = '0x' + val.toString(16).toUpperCase().padStart(4, '0');
+    html += `<tr>
+      <td class="hex">${hexAddr}</td>
+      <td><strong>${r.name}</strong></td>
+      <td>${r.desc}</td>
+      <td>${r.rw}</td>
+      <td class="val-cell">${val} (${hexVal})</td>
+    </tr>`;
+  }
+  tbody.innerHTML = html;
+}
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  btn.classList.add('active');
+}
+
+syncUIWithParams();
+updatePhysics();
+setInterval(updatePhysics, 250);
+</script>
+</body>
+</html>
